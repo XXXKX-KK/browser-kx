@@ -25,8 +25,8 @@ android {
         applicationId = "pl.kx.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("kx.updateRepo").get()}\"")
         ndk {
             abiFilters += providers.gradleProperty("kx.abis").get().split(",")
@@ -70,11 +70,16 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
+    // Testy paneli rysują prawdziwy ekran, więc potrzebują zasobów aplikacji.
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     lint {
         warningsAsErrors = false
         abortOnError = true
     }
 }
+
+val robolectricSdk = configurations.create("robolectricSdk") { isTransitive = false }
 
 dependencies {
     implementation(libs.geckoview)
@@ -86,6 +91,23 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.icons)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test)
+    debugImplementation(libs.compose.ui.test.manifest)
+    robolectricSdk(libs.robolectric.sdk)
+}
+
+// Bez tego Robolectric pobiera Androida sam, bez ponawiania i bez pamięci podręcznej Gradle.
+val robolectricJars = tasks.register<Sync>("robolectricJars") {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().destinationDir.path)
 }

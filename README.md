@@ -1,11 +1,12 @@
 # Browser KX
 
 Własna przeglądarka internetowa na telewizor z Google TV i telefon z Androidem, na silniku Firefoksa (GeckoView).
-Jeden plik `BrowserKX.apk` działa na obu urządzeniach i sam rozpoznaje telewizor.
+Telewizor instaluje plik `KX-TV.apk`, a telefon `BrowserKX.apk`. To ta sama aplikacja, tylko z silnikiem dla innego
+procesora, i sama rozpoznaje telewizor.
 
 | Etap | Co zawiera | Stan |
 |---|---|---|
-| 1 | Telewizor i telefon: pilot, kafelki, karty, historia, pobieranie, blokada reklam | gotowe do sprawdzenia |
+| 1 | Telewizor i telefon: pilot, kafelki, karty, historia, pobieranie, blokada reklam, mikrofon | gotowe do sprawdzenia |
 | 2 | Przełącznik Tora | w planie |
 | 3 | Przełącznik VPN | w planie |
 | 4 | Windows | w planie |
@@ -15,7 +16,7 @@ Jeden plik `BrowserKX.apk` działa na obu urządzeniach i sam rozpoznaje telewiz
 ## Instalacja na telewizorze
 
 1. Zainstaluj na telewizorze ze Sklepu Play darmową aplikację **Downloader**.
-2. Wpisz w niej adres: `github.com/XXXKX-KK/browser-kx/releases/latest/download/BrowserKX.apk`
+2. Wpisz w niej adres: `github.com/XXXKX-KK/browser-kx/releases/latest/download/KX-TV.apk`
 3. Za pierwszym razem telewizor zapyta o zgodę na instalowanie z tego źródła. Zezwól i wróć.
 
 Adresu nie trzeba wpisywać pilotem: aplikacja **Google TV** na telefonie ma pilota z klawiaturą,
@@ -26,7 +27,7 @@ Kolejne wersje znajdziesz na ekranie startowym przeglądarki, gdy tylko się uka
 ## Instalacja na telefonie
 
 Pobierz [BrowserKX.apk](https://github.com/XXXKX-KK/browser-kx/releases/latest/download/BrowserKX.apk),
-otwórz go i zezwól na instalowanie z tego źródła.
+otwórz go i zezwól na instalowanie z tego źródła. Na bardzo starym telefonie (32 bity) użyj `KX-TV.apk`.
 
 ## Pilot
 
@@ -39,6 +40,16 @@ otwórz go i zezwól na instalowanie z tego źródła.
 | Wstecz | poprzednia strona, potem ekran startowy | wyjście z pełnego ekranu |
 
 Przytrzymanie OK na kafelku pozwala go przesunąć, nazwać inaczej albo usunąć.
+
+## Mikrofon
+
+Naciśnij mikrofon na pasku wyszukiwania i powiedz, czego szukasz, albo podaj adres. Strona otworzy się sama,
+a Wstecz przerywa słuchanie. Mowę rozpoznaje usługa z Twojego urządzenia, zwykle Google, i to do niej trafia nagranie.
+Gdy urządzenie nie ma takiej usługi, przycisku nie widać. Przycisk mikrofonu na pilocie nadal otwiera asystenta Google.
+
+## Wygląd
+
+Szklane panele rozmywają to, co jest pod nimi. Jeśli telewizor zwalnia, wyłącz to w menu: Ustawienia → Efekt szkła.
 
 ## Co warto wiedzieć
 
@@ -55,7 +66,8 @@ Wymagany JDK 21 i Android SDK. Wszystkie polecenia w katalogu `android/`:
 ./gradlew :app:testDebugUnitTest :app:lintRelease   # testy i lint
 ./gradlew :app:assembleRelease                      # APK na telewizor i telefon
 ./gradlew :app:assembleRelease -Pkx.abis=x86_64     # APK do emulatora
-python3 e2e/run.py tv app/build/outputs/apk/release/app-release.apk zrzuty
+./gradlew :fakespeech:assembleDebug                 # udawana mowa do testu na emulatorze
+python3 e2e/run.py tv KATALOG_Z_APK zrzuty          # potrzebuje obu plików: app-release.apk i fakespeech-debug.apk
 ```
 
 `e2e/run.py` instaluje APK na emulatorze i przechodzi całą aplikację samymi klawiszami pilota (`tv`)
@@ -65,4 +77,5 @@ albo dotykiem (`phone`). GitHub Actions robi to przy każdej zmianie.
 i `KX_KEYSTORE_PASSWORD` (GitHub). Nigdy nie trafia do repozytorium. Bez klucza powstaje APK z podpisem
 deweloperskim, który nadaje się tylko do testów.
 
-**Wydanie.** Tag `v*` uruchamia testy, a potem publikuje podpisany `BrowserKX.apk`.
+**Wydanie.** Podnieś `versionCode` i `versionName`, a potem na GitHubie: Actions → Android → „Run workflow”.
+Po testach jednostkowych powstaje wydanie z podpisanymi plikami `BrowserKX.apk` i `KX-TV.apk`.

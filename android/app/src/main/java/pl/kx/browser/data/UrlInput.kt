@@ -3,15 +3,21 @@ package pl.kx.browser.data
 import java.net.URI
 import java.net.URLEncoder
 
-enum class SearchEngine(val label: String, private val template: String) {
-    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q="),
+enum class SearchEngine(val label: String, private val template: String, private val options: String = "") {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=", DUCKDUCKGO_COLORS),
     GOOGLE("Google", "https://www.google.com/search?q="),
     BRAVE("Brave Search", "https://search.brave.com/search?q="),
     STARTPAGE("Startpage", "https://www.startpage.com/sp/search?query="),
     BING("Bing", "https://www.bing.com/search?q=");
 
-    fun urlFor(query: String): String = template + URLEncoder.encode(query, "UTF-8")
+    fun urlFor(query: String): String = template + URLEncoder.encode(query, "UTF-8") + options
 }
+
+/**
+ * Wyniki w kolorach Browser KX: ciemny motyw, tło, nagłówek, tekst, linki, odwiedzone linki i adresy.
+ * Opis: duckduckgo.com/duckduckgo-help-pages/settings/params
+ */
+private const val DUCKDUCKGO_COLORS = "&kae=d&k7=0b0a10&kj=16131f&k8=f2eefb&k9=be9eff&kaa=9c86cc&kx=b9b1cc"
 
 /** Zamienia to, co wpisał użytkownik, na adres strony albo na wyszukiwanie. */
 object UrlInput {

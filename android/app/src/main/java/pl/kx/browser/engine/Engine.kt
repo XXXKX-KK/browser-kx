@@ -17,7 +17,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Silnik Firefoksa (GeckoView) skonfigurowany pod Browser KX. Jeden na cały proces. */
-class Engine(context: Context, private val settings: Settings, private val isTv: Boolean) {
+class Engine(
+    context: Context,
+    private val settings: Settings,
+    private val isTv: Boolean,
+    private val isLowMemory: Boolean,
+) {
     private val metrics = context.resources.displayMetrics
     private var appliedDensity = pageDensity()
 
@@ -41,6 +46,8 @@ class Engine(context: Context, private val settings: Settings, private val isTv:
             // Podwójne stuknięcie opóźniałoby każde kliknięcie pilotem.
             .doubleTapZoomingEnabled(!isTv)
             .displayDensityOverride(appliedDensity)
+            // Osobny proces dla każdej ramki i reklamy: na telewizorze z 2 GB jedna strona zajmowała ponad 1 GB.
+            .apply { if (isLowMemory) fissionEnabled(false) }
             .build(),
     )
 
@@ -65,6 +72,23 @@ class Engine(context: Context, private val settings: Settings, private val isTv:
 
     fun applyHttpsOnly() {
         runtime.settings.setAllowInsecureConnections(insecurePolicy())
+    }
+
+    /**
+     * Na urządzeniach z małą pamięcią wszystkie strony korzystają z jednego procesu, silnik nie trzyma drugiego na zapas,
+     * a pliki tymczasowe zajmują najwyżej [DISK_CACHE_KB].
+     * Zapisuje się na stałe, więc przy następnym uruchomieniu działa od początku.
+     */
+    @OptIn(ExperimentalGeckoViewApi::class)
+    suspend fun saveMemory() {
+        if (!isLowMemory) return
+        runCatching {
+            val branch = GeckoPreferenceController.PREF_BRANCH_USER
+            GeckoPreferenceController.setGeckoPref("dom.ipc.processPrelaunch.enabled", false, branch).await()
+            GeckoPreferenceController.setGeckoPref("dom.ipc.processCount", 1, branch).await()
+            GeckoPreferenceController.setGeckoPref("browser.cache.disk.smart_size.enabled", false, branch).await()
+            GeckoPreferenceController.setGeckoPref("browser.cache.disk.capacity", DISK_CACHE_KB, branch).await()
+        }
     }
 
     /** Zmienia powiększenie wszystkich stron od razu, bez ponownego uruchamiania. */
@@ -102,6 +126,7 @@ class Engine(context: Context, private val settings: Settings, private val isTv:
 
     private companion object {
         const val TV_PAGE_WIDTH = 1280f
+        const val DISK_CACHE_KB = 64 * 1024
     }
 }
 

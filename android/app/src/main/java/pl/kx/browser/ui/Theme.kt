@@ -9,10 +9,13 @@ object Kx {
     val Background = Color(0xFF0B0A10)
     val Surface = Color(0xFF16131F)
     val SurfaceHigh = Color(0xFF241F33)
+
+    /** Delikatne wypełnienie na szkle: zaznaczony wiersz, zwykły przycisk. */
+    val Fill = Color(0x1FFFFFFF)
     val Purple = Color(0xFF7C3AED)
-    val PurpleLight = Color(0xFFB794FF)
+    val PurpleLight = Color(0xFFBE9EFF)
     val Text = Color(0xFFF2EEFB)
-    val TextMuted = Color(0xFFA59DB8)
+    val TextMuted = Color(0xFFB9B1CC)
     val Danger = Color(0xFFFF8A9B)
 
     /** Kolory kafelków; strona zawsze dostaje ten sam. */

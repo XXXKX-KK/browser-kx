@@ -1,12 +1,13 @@
 package pl.kx.browser.ui
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,9 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,17 +37,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,31 +58,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 
-private val RowShape = RoundedCornerShape(14.dp)
+private val RowShape = RoundedCornerShape(18.dp)
 
-/** Klikalny element z wyraźną fioletową ramką, gdy wskazuje go pilot. */
+/** Klikalny element. Wskazany pilotem rozświetla się i lekko unosi, dotknięty palcem lekko się ugina. */
 @Composable
 fun FocusBox(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    color: Color = Kx.Surface,
-    focusedColor: Color = Kx.SurfaceHigh,
-    shape: Shape = RowShape,
+    color: Color = Color.Transparent,
+    shape: RoundedCornerShape = RowShape,
     focusedScale: Float = 1f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val isFocused by interactions.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (isFocused) focusedScale else 1f, label = "scale")
+    val isPressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        when {
+            isPressed -> 0.97f
+            isFocused -> focusedScale
+            else -> 1f
+        },
+        spring(Spring.DampingRatioNoBouncy, stiffness = 700f), label = "scale",
+    )
     Box(
         modifier
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
-            .background(if (isFocused) focusedColor else color)
-            .border(BorderStroke(2.5.dp, if (isFocused) Kx.PurpleLight else Color.Transparent), shape)
+            .background(color)
+            .then(if (isFocused) Modifier.lit(shape) else Modifier)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -107,7 +119,7 @@ fun KxIconButton(
     onClick,
     modifier.size(size).semantics { contentDescription = label },
     enabled = enabled,
-    color = Color.Transparent,
+    shape = CircleShape,
 ) {
     Icon(icon, null, Modifier.align(Alignment.Center).size(24.dp), tint = LocalContentColor.current)
 }
@@ -115,8 +127,9 @@ fun KxIconButton(
 @Composable
 fun KxButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, isPrimary: Boolean = false) = FocusBox(
     onClick, modifier,
-    color = if (isPrimary) Kx.Purple else Kx.SurfaceHigh,
-    focusedColor = if (isPrimary) Kx.Purple else Kx.SurfaceHigh,
+    color = if (isPrimary) Kx.Purple else Kx.Fill,
+    shape = CircleShape,
+    focusedScale = 1.04f,
 ) {
     Text(
         text, Modifier.padding(horizontal = 22.dp, vertical = 13.dp).align(Alignment.Center),
@@ -138,7 +151,7 @@ fun KxRow(
     onLongClick: (() -> Unit)? = null,
 ) = FocusBox(
     onClick, modifier.fillMaxWidth(), onLongClick, enabled,
-    color = if (isSelected) Kx.SurfaceHigh else Color.Transparent,
+    color = if (isSelected) Kx.Fill else Color.Transparent,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -157,7 +170,7 @@ fun KxRow(
 }
 
 /**
- * Panel nad stroną. Na telewizorze wysuwa się z prawej, na telefonie zajmuje cały ekran.
+ * Zawartość panelu: tytuł i lista. Szklaną powierzchnię i animację daje [PanelHost].
  * [content] dostaje modyfikator dla elementu, który ma być podświetlony na początku.
  */
 @Composable
@@ -165,36 +178,33 @@ fun KxPanel(
     title: String,
     isTv: Boolean,
     onClose: () -> Unit,
-    isWide: Boolean = false,
-    actions: @Composable () -> Unit = {},
     content: @Composable (initialFocus: Modifier) -> Unit,
-) = KxDialog(onClose) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        val width = if (isTv) Modifier.widthIn(max = if (isWide) 640.dp else 400.dp) else Modifier
-        Column(
-            width.fillMaxSize().background(Kx.Background).safeDrawingPadding()
-                .padding(horizontal = if (isTv) 20.dp else 12.dp, vertical = if (isTv) 20.dp else 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title, Modifier.weight(1f).padding(start = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                    color = Kx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                actions()
-                // Pilot ma Wstecz, więc krzyżyk byłby tylko dodatkowym przystankiem.
-                if (!isTv) KxIconButton(Icons.Default.Close, "Zamknij", onClose)
-            }
-            content(rememberInitialFocus())
-        }
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = if (isTv) 18.dp else 12.dp, vertical = if (isTv) 18.dp else 8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title, Modifier.weight(1f).padding(start = 12.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+            color = Kx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        // Pilot ma Wstecz, więc krzyżyk byłby tylko dodatkowym przystankiem.
+        if (!isTv) KxIconButton(Icons.Default.Close, "Zamknij", onClose)
     }
+    content(rememberInitialFocus())
 }
 
+/** Okno na cały ekran, bez systemowego przyciemnienia i animacji: te rysuje sama zawartość. */
 @Composable
 fun KxDialog(onClose: () -> Unit, content: @Composable () -> Unit) = Dialog(
     onDismissRequest = onClose,
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
 ) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect {
+        window?.setDimAmount(0f)
+        window?.setWindowAnimations(0)
+    }
     Box(Modifier.fillMaxSize().ignoreHeldOk()) { content() }
 }
 

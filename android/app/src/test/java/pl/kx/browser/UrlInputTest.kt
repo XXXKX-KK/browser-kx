@@ -47,7 +47,10 @@ class UrlInputTest {
 
     @Test
     fun `polskie znaki i symbole sa kodowane`() {
-        assertEquals("https://duckduckgo.com/?q=za%C5%BC%C3%B3%C5%82%C4%87+%26+c%2B%2B", resolve("zażółć & c++"))
+        val query = "za%C5%BC%C3%B3%C5%82%C4%87+%26+c%2B%2B"
+        assertEquals("https://www.google.com/search?q=$query", UrlInput.resolve("zażółć & c++", SearchEngine.GOOGLE))
+        // Kolory wyników są osobnymi ustawieniami i nie mogą skleić się z pytaniem.
+        assertEquals("https://duckduckgo.com/?q=$query", resolve("zażółć & c++")?.substringBefore("&kae="))
     }
 
     @Test

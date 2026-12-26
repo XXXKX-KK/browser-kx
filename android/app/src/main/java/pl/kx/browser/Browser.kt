@@ -15,11 +15,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
 import pl.kx.browser.data.DeviceMode
+import pl.kx.browser.data.DeviceReport
 import pl.kx.browser.data.Library
 import pl.kx.browser.data.SavedTab
 import pl.kx.browser.data.SavedTabs
@@ -38,11 +40,13 @@ import pl.kx.browser.engine.Update
 import pl.kx.browser.engine.UpdateChecker
 import pl.kx.browser.engine.await
 import pl.kx.browser.engine.formatSize
+import pl.kx.browser.voice.VoiceInput
 
 /** Panel otwarty nad stroną. */
 sealed interface Panel {
     data class Menu(val element: PageElement? = null) : Panel
     data object Address : Panel
+    data object Voice : Panel
     data object Tabs : Panel
     data object History : Panel
     data object Downloads : Panel
@@ -56,6 +60,7 @@ sealed interface Panel {
 class Browser(private val app: Application) {
     private val hasTvScreen = isTelevision(app)
     val settings = Settings(app, tvByDefault = hasTvScreen)
+    val device = DeviceReport(app)
 
     /** Tryb pilota: kursor, duże kafelki i menu pod przytrzymanym OK. */
     val isTv get() = when (settings.deviceMode) {
@@ -67,7 +72,7 @@ class Browser(private val app: Application) {
     val scope: CoroutineScope = MainScope()
     val library = Library(app, scope)
     val downloads = Downloads(app, scope)
-    val engine = Engine(app, settings, isTv)
+    val engine = Engine(app, settings, isTv, device.isLowMemory)
     private val tabStore = TabStore(app)
     private val updates = UpdateChecker(engine.http)
 
@@ -83,10 +88,20 @@ class Browser(private val app: Application) {
         private set
 
     var host: ActivityHost? = null
+    val voice = VoiceInput(app) { host }
     private var isForeground = false
 
     init {
-        restoreTabs()
+        val lastStartFailed = settings.isStartUnfinished
+        settings.isStartUnfinished = true
+        scope.launch {
+            delay(START_MS)
+            settings.isStartUnfinished = false
+        }
+        // Strona, która zamknęła przeglądarkę, zamykałaby ją przy każdym następnym uruchomieniu.
+        restoreTabs(opensLast = !lastStartFailed && !device.isLowMemory)
+        if (lastStartFailed && tabs.size > 1) showMessage("Ostatnio coś zamknęło przeglądarkę. Twoje strony czekają w kartach.")
+        scope.launch { engine.saveMemory() }
         scope.launch {
             library.load()
             if (!settings.defaultsAdded) {
@@ -126,13 +141,46 @@ class Browser(private val app: Application) {
         if (tab !== current) {
             leaveFullscreen()
             current.session?.setActive(false)
+            sleepTabsExcept(current, tab)
             current = tab
         }
         panel = null
         wake(tab)
     }
 
-    fun closeTab(tab: Tab) {
+    /**
+     * Przy małej pamięci zostawia tylko bieżącą i poprzednią kartę. Pozostałe wczytają się po powrocie, w tym samym
+     * miejscu. Prywatnych nie rusza: zamknięcie ostatniej z nich kasuje ciasteczka.
+     */
+    private fun sleepTabsExcept(vararg awake: Tab) {
+        if (!device.isLowMemory) return
+        tabs.filter { it !in awake && it.session != null && it.savedState != null && !it.isPrivate && !it.isPlaying }.forEach { tab ->
+            tab.session?.close()
+            tab.session = null
+            tab.resetPageState()
+        }
+    }
+
+    /** Czeka, aż silnik narysuje wszystko, co ma w kolejce. Podstawia to widok strony. */
+    var finishDrawing: suspend () -> Unit = {}
+
+    /**
+     * Zamykanie strony czeka na silnik w głównym wątku. Gdy ten dopiero przygotowuje rysowanie, aplikacja stałaby
+     * kilka sekund, a system mógłby ją zamknąć. Dlatego najpierw czekamy, aż skończy, nie blokując aplikacji.
+     */
+    private fun afterDrawing(tab: Tab, close: () -> Unit) {
+        // Karta w tle nic nie rysuje, więc można ją zamknąć od razu.
+        if (tab !== current || tab.session == null) return close()
+        scope.launch {
+            // Strona, której nie da się narysować, też ma się zamknąć.
+            withTimeoutOrNull(DRAWING_MS) { runCatching { finishDrawing() } }
+            close()
+        }
+    }
+
+    fun closeTab(tab: Tab) = afterDrawing(tab) { closeTabNow(tab) }
+
+    private fun closeTabNow(tab: Tab) {
         val index = tabs.indexOf(tab)
         if (index < 0) return
         tab.session?.close()
@@ -156,6 +204,7 @@ class Browser(private val app: Application) {
         tab.showsHome = false
         leaveFullscreen()
         current.session?.setActive(false)
+        sleepTabsExcept(current, tab)
         current = tab
         panel = null
         session.setActive(isForeground)
@@ -198,6 +247,28 @@ class Browser(private val app: Application) {
         open(url)
     }
 
+    fun openVoice() {
+        if (settings.voiceNoticeShown) return listenForSpeech()
+        show(
+            UiPrompt.Confirm(
+                "Włączyć mikrofon?",
+                "To, co powiesz, zamieni na tekst usługa mowy w tym urządzeniu, zwykle Google, i do niej trafi nagranie. " +
+                    "Mikrofon słucha tylko wtedy, gdy widzisz napis „Mów teraz”.",
+                "Włącz",
+                onConfirm = {
+                    settings.voiceNoticeShown = true
+                    listenForSpeech()
+                },
+            ),
+        )
+    }
+
+    private fun listenForSpeech() {
+        // Film zagłuszałby mówiącego.
+        if (current.isPlaying) togglePlayback()
+        panel = Panel.Voice
+    }
+
     fun open(url: String) {
         panel = null
         load(current, url)
@@ -235,6 +306,11 @@ class Browser(private val app: Application) {
     }
 
     fun goHome(tab: Tab = current) {
+        panel = null
+        afterDrawing(tab) { goHomeNow(tab) }
+    }
+
+    private fun goHomeNow(tab: Tab) {
         tab.session?.close()
         tab.session = null
         tab.savedState = null
@@ -242,7 +318,6 @@ class Browser(private val app: Application) {
         tab.url = ""
         tab.title = ""
         tab.showsHome = true
-        panel = null
     }
 
     fun reloadOrStop() {
@@ -439,6 +514,8 @@ class Browser(private val app: Application) {
 
     fun onBackground() {
         isForeground = false
+        settings.isStartUnfinished = false
+        if (panel == Panel.Voice && !voice.isWaitingForSystem) panel = null
         current.session?.setActive(false)
         saveTabs()
     }
@@ -455,7 +532,7 @@ class Browser(private val app: Application) {
     }
 
     /** Przywraca karty. Strony wczytują się dopiero po przejściu na daną kartę. */
-    private fun restoreTabs() {
+    private fun restoreTabs(opensLast: Boolean) {
         if (!settings.restoreTabs) return
         val saved = tabStore.load() ?: return
         val restored = saved.tabs.map { item ->
@@ -466,15 +543,21 @@ class Browser(private val app: Application) {
                 savedState = item.state?.let { GeckoSession.SessionState.fromString(it) }
             }
         }
-        restored.getOrNull(saved.selected)?.let { selected ->
-            tabs.remove(current)
-            select(selected)
+        if (opensLast) {
+            restored.getOrNull(saved.selected)?.let { selected ->
+                tabs.remove(current)
+                select(selected)
+            }
         }
     }
 
     private companion object {
         const val CRASH_LOOP_MS = 30_000L
+
+        /** Tyle aplikacja musi popracować, żeby uruchomienie uznać za udane. */
+        const val START_MS = 20_000L
         const val MESSAGE_MS = 3_500L
+        const val DRAWING_MS = 8_000L
         val INTERNAL_SCHEMES =
             setOf("http", "https", "file", "content", "chrome", "resource", "jar", "about", "data", "blob", "javascript")
 

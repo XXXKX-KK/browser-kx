@@ -55,6 +55,7 @@ import pl.kx.browser.BuildConfig
 import pl.kx.browser.Panel
 import pl.kx.browser.R
 import pl.kx.browser.data.DeviceMode
+import pl.kx.browser.data.GlassMode
 import pl.kx.browser.data.HistoryEntry
 import pl.kx.browser.data.SearchEngine
 import pl.kx.browser.data.Settings
@@ -184,6 +185,7 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
     val field = rememberTextFieldState(start, TextRange(0, start.length))
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
     val query = field.text.toString().trim()
+    val hasMic = browser.voice.isAvailable
 
     LaunchedEffect(query) {
         val phrase = if (query == start) "" else query
@@ -194,7 +196,7 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
         suggestions = (bookmarks + visited).distinctBy { it.url }.take(8)
     }
 
-    KxPanel("Szukaj lub wpisz adres", browser.isTv, onClose, isWide = true) { initialFocus ->
+    KxPanel("Szukaj lub wpisz adres", browser.isTv, onClose) { initialFocus ->
         val focus = LocalFocusManager.current
         OutlinedTextField(
             field,
@@ -205,14 +207,19 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
                 isDown
             },
             lineLimits = TextFieldLineLimits.SingleLine,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(26.dp),
             placeholder = { Text("np. youtube.com albo pogoda") },
+            // Pilotem nie da się wyjść z pola w prawo, więc na telewizorze mikrofon jest pod polem.
+            trailingIcon = if (hasMic && !browser.isTv) ({ MicButton(browser) }) else null,
             keyboardOptions = KeyboardOptions(
                 autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go,
             ),
             onKeyboardAction = { browser.submit(field.text.toString()) },
         )
         LazyColumn(Modifier.imePadding(), verticalArrangement = ListSpacing) {
+            if (hasMic && browser.isTv) {
+                item { KxRow(VOICE_LABEL, browser::openVoice, icon = drawable(R.drawable.ic_mic)) }
+            }
             if (query.isNotEmpty() && query != start) {
                 item {
                     KxRow(
@@ -231,7 +238,7 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
 // Karty
 
 @Composable
-fun TabsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Karty", browser.isTv, onClose, isWide = true) { initialFocus ->
+fun TabsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Karty", browser.isTv, onClose) { initialFocus ->
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         KxButton("Nowa karta", { browser.newTab() }, isPrimary = true)
         KxButton("Prywatna", { browser.newTab(isPrivate = true) })
@@ -261,7 +268,7 @@ fun HistoryPanel(browser: Browser, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(refresh) { entries = browser.library.history() }
 
-    KxPanel("Historia", browser.isTv, onClose, isWide = true) { _ ->
+    KxPanel("Historia", browser.isTv, onClose) { _ ->
         val list = entries.orEmpty()
         if (entries?.isEmpty() == true) EmptyText("Nie ma jeszcze żadnych odwiedzonych stron.")
         val firstFocus = rememberInitialFocus(key = list.isEmpty())
@@ -297,7 +304,7 @@ fun DownloadsPanel(browser: Browser, onClose: () -> Unit) {
     val active = browser.downloads.active
     LaunchedEffect(refresh, active.size) { files = browser.downloads.finished() }
 
-    KxPanel("Pobrane", browser.isTv, onClose, isWide = true) { _ ->
+    KxPanel("Pobrane", browser.isTv, onClose) { _ ->
         val list = files.orEmpty()
         if (files?.isEmpty() == true && active.isEmpty()) EmptyText("Nie ma jeszcze pobranych plików.")
         val firstFocus = rememberInitialFocus(key = list.isEmpty() && active.isEmpty())
@@ -336,7 +343,7 @@ fun DownloadsPanel(browser: Browser, onClose: () -> Unit) {
 // Ustawienia
 
 @Composable
-fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia", browser.isTv, onClose, isWide = true) { initialFocus ->
+fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia", browser.isTv, onClose) { initialFocus ->
     val settings = browser.settings
     val context = LocalContext.current
     LazyColumn(verticalArrangement = ListSpacing) {
@@ -358,6 +365,11 @@ fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia",
                 "Tylko bezpieczne strony (https)", { browser.setHttpsOnly(!settings.httpsOnly) },
                 subtitle = "Strony bez szyfrowania nie będą się otwierać", value = onOff(settings.httpsOnly),
             )
+        }
+        item {
+            KxRow("Efekt szkła", {
+                browser.choose("Efekt szkła", GlassMode.entries, settings.glassMode, { it.label }) { settings.glassMode = it }
+            }, subtitle = "Wyłącz, jeśli menu się przycina", value = settings.glassMode.label)
         }
         item { ZoomRow(browser) }
         if (browser.isTv) {
@@ -398,6 +410,7 @@ fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia",
                 )
             })
         }
+        item { KxRow("To urządzenie", {}, subtitle = remember { browser.device.describe() }) }
         item {
             KxRow(
                 "Browser KX ${BuildConfig.VERSION_NAME}", { browser.open("https://www.mozilla.org/MPL/2.0/") },

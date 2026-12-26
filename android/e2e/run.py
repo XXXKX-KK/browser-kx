@@ -4,7 +4,7 @@
 Na telewizorze wysyła wyłącznie klawisze pilota, na telefonie dotyka ekranu. Lokalny serwer
 udaje stronę internetową i zapisuje, co naprawdę do niej dotarło, więc wynik nie zależy od internetu.
 
-Użycie: run.py tv|phone ŚCIEŻKA_DO_APK KATALOG_NA_ZRZUTY
+Użycie: run.py tv|phone KATALOG_Z_APK KATALOG_NA_ZRZUTY
 """
 import http.server
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 PACKAGE = "pl.kx.browser"
 PORT = 8765
 SITE = f"http://localhost:{PORT}"
-MODE, APK, SHOTS = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+MODE, APKS, SHOTS = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 
 PAGE = """<!doctype html><html lang="pl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Strona testowa</title>
@@ -39,7 +39,9 @@ PAGE = """<!doctype html><html lang="pl"><meta charset="utf-8">
  big.onclick=()=>{big.style.background='#fc6';log('klik')};
  menu.onmouseenter=()=>log('najechanie');
  let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>log('scroll',{y:scrollY}),200)});
- log('otwarta',{width:innerWidth,dpr:devicePixelRatio,ua:navigator.userAgent});
+ // Dopiero po narysowaniu: wcześniej silnik celowo pomija kliknięcia, bo człowiek jeszcze nic nie widzi.
+ new PerformanceObserver(()=>log('otwarta',{width:innerWidth,dpr:devicePixelRatio,ua:navigator.userAgent}))
+  .observe({type:'paint',buffered:true});
  addEventListener('resize',()=>log('rozmiar',{width:innerWidth,dpr:devicePixelRatio}));
 </script></html>"""
 
@@ -143,6 +145,14 @@ def key(*names, pause=0.35):
         time.sleep(pause)
 
 
+def drag(x, start, distance, step):
+    """Przesuwa palec w dół. Każdy ruch jest osobnym poleceniem, bo `input swipe` na powolnym emulatorze gubi ruchy."""
+    moves = [f"input motionevent MOVE {x} {start + y}" for y in range(step, distance + 1, step)]
+    begin = time.time()
+    shell("; ".join([f"input motionevent DOWN {x} {start}", *moves, f"input motionevent UP {x} {start + distance}"]))
+    print(f"      przeciągnięcie o {distance} px trwało {time.time() - begin:.1f} s", flush=True)
+
+
 def hold(name, seconds):
     """Przytrzymuje klawisz pilota."""
     shell(f"input keyevent --duration {int(seconds * 1000)} KEYCODE_{name}")
@@ -208,14 +218,24 @@ def focus_on(text, direction="DPAD_DOWN", limit=25):
         if text in focused_text():
             return
         key(direction, pause=0.15)
+    if text in focused_text():
+        return
     raise AssertionError(f"Pilotem nie da się dojść do „{text}”, podświetlone: „{focused_text()}”")
 
 
-def tap(text):
-    node = wait_text(text)[0]
+def center(node):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def tap_node(node):
+    x, y = center(node)
+    shell(f"input tap {x} {y}")
     time.sleep(0.8)
+
+
+def tap(text):
+    tap_node(wait_text(text)[0])
 
 
 def type_text(text):
@@ -259,13 +279,42 @@ def tv_home():
     wait_text("YouTube")
     assert "Szukaj" in focused_text(), f"Na starcie podświetlone: {focused_text()!r}"
     shot("1-start")
-    focus_on("GitHub")
+    key("DPAD_DOWN")
+    focus_on("YouTube", "DPAD_LEFT", 5)
+    focus_on("GitHub", "DPAD_RIGHT", 5)
     shot("2-kafelek")
 
 
+def tv_voice():
+    """Mikrofon pilotem: Wstecz przerywa bez otwierania strony, a dokończone zdanie otwiera ją samo."""
+    shell(f"pm grant {PACKAGE} android.permission.RECORD_AUDIO")
+    focus_on("Szukaj lub wpisz adres", "DPAD_UP", 3)
+    focus_on("Szukaj głosem", "DPAD_RIGHT", 1)
+    shot("2-mikrofon")
+    key("DPAD_CENTER", pause=1)
+    wait_text("Włączyć mikrofon?")
+    shot("2-zgoda")
+    key("DPAD_CENTER", pause=1)
+    listen_and_cancel()
+    Site.events.clear()
+    key("DPAD_CENTER")
+    wait_event("druga", 180)
+    key("BACK", pause=2)
+    wait_text("YouTube")
+
+
+def listen_and_cancel():
+    wait_text("Mów teraz")
+    wait("tekst na żywo", lambda: any(label(n) == "localhost" for n in nodes()))
+    shot("2-slucham")
+    Site.events.clear()
+    key("BACK", pause=16)
+    assert not Site.events, f"Przerwane słuchanie i tak otworzyło stronę: {Site.events}"
+    assert not on_screen("Mów teraz"), "Panel słuchania nie zniknął"
+
+
 def tv_type_address():
-    key("DPAD_UP", "DPAD_UP", "DPAD_UP")
-    focus_on("Szukaj lub wpisz adres", "DPAD_DOWN", 4)
+    focus_on("Szukaj lub wpisz adres", "DPAD_UP", 3)
     key("DPAD_CENTER", pause=1.5)
     type_text(f"localhost:{PORT}/")
     shot("3-adres")
@@ -315,7 +364,8 @@ def tv_menu():
     shot("7-menu")
     Site.events.clear()
     before = 1280
-    focus_on("+")
+    focus_on("−")
+    focus_on("+", "DPAD_RIGHT", 1)
     key("DPAD_CENTER")
     zoomed = wait_event("rozmiar")
     assert zoomed["width"] < before, f"Powiększenie nie działa: {zoomed}"
@@ -325,7 +375,21 @@ def tv_menu():
     key("DPAD_CENTER")
     wait_text("Blokada reklam")
     shot("8-ustawienia")
-    key("BACK")
+    choose_glass("Wyłączony")
+    shot("8-bez-szkla")
+    choose_glass("Automatycznie")
+    key("BACK", pause=1)
+    assert not on_screen("Blokada reklam"), "Ustawienia nie zniknęły"
+
+
+def choose_glass(option):
+    focus_on("Efekt szkła")
+    key("DPAD_CENTER", pause=1)
+    wait_text("Wyłączony")
+    # Lista zaczyna się od obecnego wyboru.
+    focus_on(option, "DPAD_DOWN" if option == "Wyłączony" else "DPAD_UP", 3)
+    key("DPAD_CENTER", pause=1)
+    wait(f"ustawienie „{option}”", lambda: option in focused_text())
 
 
 def tv_fullscreen():
@@ -353,6 +417,21 @@ def tv_restore():
     wait_event("druga", 60)
 
 
+def tv_quick_back():
+    """Wstecz naciśnięte, zanim silnik narysuje pierwszą stronę. Na czysto, bo potem ma już gotowe programy graficzne."""
+    for attempt in range(1, 4):
+        shell(f"pm clear {PACKAGE}")
+        open_url(f"{SITE}/druga")
+        wait_event("druga", 90)
+        start = time.time()
+        key("BACK")
+        wait_text("YouTube")
+        pid = shell(f"pidof {PACKAGE}").split()[0]
+        frames = re.findall(r"Skipped (\d+) frames", adb("logcat", "-d", f"--pid={pid}", check=False))
+        print(f"      próba {attempt}: ekran startowy po {time.time() - start:.1f} s, "
+              f"najdłuższy zastój {max(map(int, frames), default=0) / 60:.1f} s", flush=True)
+
+
 # Telefon: dotyk
 
 def phone_home():
@@ -360,6 +439,21 @@ def phone_home():
     wait_text("Szukaj lub wpisz adres", 60)
     wait_text("YouTube")
     shot("1-start")
+
+
+def phone_voice():
+    tap("Szukaj głosem")
+    wait_text("Włączyć mikrofon?")
+    shot("1-zgoda")
+    # Dokładnie ten napis: tytuł okna też zaczyna się od „Włącz”.
+    tap_node(next(n for n in nodes() if label(n) == "Włącz"))
+    allow = "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    tap_node(wait("systemowe pytanie o mikrofon", lambda: [n for n in nodes() if n.get("resource-id") == allow])[0])
+    listen_and_cancel()
+    tap("Szukaj głosem")
+    wait_event("druga", 180)
+    tap("Strona startowa")
+    wait_text("YouTube")
 
 
 def phone_type_address():
@@ -448,6 +542,36 @@ def phone_select():
     wait_event("wybrano", value="Trzy")
 
 
+def phone_sheet_gesture():
+    """Menu idzie za palcem, wraca puszczone wcześnie i znika przeciągnięte na dół."""
+    open_url(f"{SITE}/druga")
+    wait_event("druga")
+    time.sleep(1)
+    tap("Menu")
+    # Domek na pasku adresu nazywa się tak samo jak pozycja w menu, dlatego punktem odniesienia jest inna pozycja.
+    wait_text("Nowa karta prywatna")
+    time.sleep(1)
+    x, start = center(wait_text("Nowa karta prywatna")[0])
+    shell(f"input motionevent DOWN {x} {start}")
+    for step in range(1, 7):
+        shell(f"input motionevent MOVE {x} {start + step * 50}")
+    moved = center(wait_text("Nowa karta prywatna")[0])[1] - start
+    shot("9-przeciagane-menu")
+    shell(f"input motionevent MOVE {x} {start + 60}")
+    time.sleep(1)
+    shell(f"input motionevent UP {x} {start + 60}")
+    time.sleep(1)
+    back = center(wait_text("Nowa karta prywatna")[0])[1]
+    # Pierwsze piksele zjada próg, od którego system uznaje ruch za przeciąganie.
+    assert 200 <= moved <= 300, f"Palec przesunął się o 300 px, a menu o {moved} px"
+    assert abs(back - start) <= 3, f"Menu nie wróciło na miejsce: {back} zamiast {start}"
+    # Tu ruch palca jest powolny, więc menu zamyka dopiero minięcie połowy. Szybkie machnięcie sprawdza PanelGestureTest.
+    top = center(wait_text("Szukaj lub wpisz adres")[0])[1]
+    drag(x, top, 1500, step=50)
+    time.sleep(1.5)
+    assert not on_screen("Nowa karta prywatna"), "Przeciągnięcie na dół nie zamknęło menu"
+
+
 def phone_menu_and_private():
     tap("Menu")
     wait_text("Nowa karta prywatna")
@@ -463,8 +587,12 @@ def phone_menu_and_private():
 
 
 STEPS = {
-    "tv": [tv_home, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore],
-    "phone": [phone_home, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf, phone_select, phone_menu_and_private],
+    "tv": [tv_home, tv_voice, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore,
+           tv_quick_back],
+    "phone": [
+        phone_home, phone_voice, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf,
+        phone_select, phone_sheet_gesture, phone_menu_and_private,
+    ],
 }
 
 
@@ -478,7 +606,9 @@ def main():
     shell("settings put global hide_error_dialogs 1", check=False)
     shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
     adb("uninstall", PACKAGE, check=False)
-    adb("install", "-r", APK)
+    adb("install", "-r", str(APKS / "app-release.apk"))
+    adb("install", "-r", "-g", str(APKS / "fakespeech-debug.apk"))
+    shell("settings put secure voice_recognition_service pl.kx.fakespeech/.FakeSpeech")
     adb("logcat", "-c", check=False)
 
     failed = []
@@ -502,6 +632,9 @@ def main():
     if hangs:
         failed.append("zawieszenie")
         print("BŁĄD  zawieszenie aplikacji\n" + "\n".join(hangs))
+        # Tu widać, na czym stały wątki: główny i rysujący.
+        traces = adb("shell", "dumpsys dropbox --print data_app_anr", check=False)
+        (SHOTS / f"{MODE}-anr.txt").write_text(traces)
     sys.exit(1 if failed else 0)
 
 

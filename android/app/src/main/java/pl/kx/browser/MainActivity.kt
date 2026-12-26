@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -22,6 +23,7 @@ class MainActivity : ComponentActivity(), ActivityHost {
 
     private var onPermissions: ((Boolean) -> Unit)? = null
     private var onFiles: ((List<Uri>) -> Unit)? = null
+    private var onSpeech: ((String?) -> Unit)? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
@@ -33,6 +35,11 @@ class MainActivity : ComponentActivity(), ActivityHost {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { finishPicking(listOfNotNull(it)) }
     private val filesLauncher =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::finishPicking)
+    private val speechLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            onSpeech?.invoke(result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
+            onSpeech = null
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,6 +122,14 @@ class MainActivity : ComponentActivity(), ActivityHost {
     private fun finishPicking(uris: List<Uri>) {
         onFiles?.invoke(uris)
         onFiles = null
+    }
+
+    override fun recognizeSpeech(request: Intent, onResult: (String?) -> Unit): Boolean = try {
+        speechLauncher.launch(request)
+        onSpeech = onResult
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
     }
 
     override fun startSafely(intent: Intent): Boolean = try {

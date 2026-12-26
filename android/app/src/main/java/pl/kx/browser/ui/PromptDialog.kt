@@ -2,7 +2,9 @@ package pl.kx.browser.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -33,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -64,34 +69,47 @@ fun PromptDialog(prompt: UiPrompt, remove: () -> Unit) {
 }
 
 @Composable
-private fun PromptCard(prompt: UiPrompt, answer: (() -> Unit) -> Unit, cancel: () -> Unit) = Box(
-    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).safeDrawingPadding().imePadding().padding(20.dp),
-    contentAlignment = Alignment.Center,
-) {
-    Column(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth()
-            .background(Kx.Surface, RoundedCornerShape(24.dp)).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+private fun PromptCard(prompt: UiPrompt, answer: (() -> Unit) -> Unit, cancel: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, spring(Spring.DampingRatioNoBouncy, stiffness = 600f)) }
+    Box(
+        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.45f * progress.value)) }
+            .safeDrawingPadding().imePadding().padding(20.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(prompt.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Kx.Text, maxLines = 2)
-        val initialFocus = rememberInitialFocus()
-        when (prompt) {
-            is UiPrompt.Alert -> {
-                Message(prompt.message)
-                Buttons { KxButton("OK", cancel, initialFocus, isPrimary = true) }
-            }
-            is UiPrompt.Confirm -> {
-                Message(prompt.message)
-                Buttons {
-                    KxButton(prompt.cancelLabel, cancel)
-                    KxButton(prompt.confirmLabel, { answer(prompt.onConfirm) }, initialFocus, isPrimary = true)
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                .graphicsLayer {
+                    alpha = progress.value
+                    scaleX = 0.94f + 0.06f * progress.value
+                    scaleY = scaleX
                 }
-            }
-            is UiPrompt.Text -> TextContent(prompt, initialFocus, { answer { prompt.onText(it) } }, cancel)
-            is UiPrompt.Login -> LoginContent(prompt, initialFocus, { u, p -> answer { prompt.onLogin(u, p) } }, cancel)
-            is UiPrompt.Choice -> ChoiceContent(prompt, initialFocus) { answer { prompt.onChosen(it) } }
-            is UiPrompt.DateTime -> Unit
+                .glass(RoundedCornerShape(30.dp), GlassTone.Dialog).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { PromptContent(prompt, answer, cancel) }
+    }
+}
+
+@Composable
+private fun PromptContent(prompt: UiPrompt, answer: (() -> Unit) -> Unit, cancel: () -> Unit) {
+    Text(prompt.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Kx.Text, maxLines = 2)
+    val initialFocus = rememberInitialFocus()
+    when (prompt) {
+        is UiPrompt.Alert -> {
+            Message(prompt.message)
+            Buttons { KxButton("OK", cancel, initialFocus, isPrimary = true) }
         }
+        is UiPrompt.Confirm -> {
+            Message(prompt.message)
+            Buttons {
+                KxButton(prompt.cancelLabel, cancel)
+                KxButton(prompt.confirmLabel, { answer(prompt.onConfirm) }, initialFocus, isPrimary = true)
+            }
+        }
+        is UiPrompt.Text -> TextContent(prompt, initialFocus, { answer { prompt.onText(it) } }, cancel)
+        is UiPrompt.Login -> LoginContent(prompt, initialFocus, { u, p -> answer { prompt.onLogin(u, p) } }, cancel)
+        is UiPrompt.Choice -> ChoiceContent(prompt, initialFocus) { answer { prompt.onChosen(it) } }
+        is UiPrompt.DateTime -> Unit
     }
 }
 

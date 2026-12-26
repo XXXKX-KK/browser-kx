@@ -3,8 +3,10 @@ name: Android
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
     paths: ["android/**", ".github/workflows/android.yml"]
+
+  # Przycisk „Run workflow” na GitHubie: buduje i publikuje nową wersję.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,6 +32,7 @@ jobs:
 
   build-emulator:
     name: APK do emulatora
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,11 +40,12 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21, cache: gradle }
       # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora.
-      - run: ./gradlew :app:assembleRelease -Pkx.abis=x86_64
+      - run: ./gradlew :app:assembleRelease :fakespeech:assembleDebug -Pkx.abis=x86_64
+      - run: mkdir apk && cp app/build/outputs/apk/release/app-release.apk e2e/fakespeech/build/outputs/apk/debug/fakespeech-debug.apk apk/
       - uses: actions/upload-artifact@v4
         with:
           name: apk-emulator
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/apk
           compression-level: 0
           retention-days: 3
 
@@ -54,8 +58,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mode: tv, image: "system-images;android-36;google-tv;x86_64", device: tv_1080p }
-          - { mode: phone, image: "system-images;android-36;google_apis;x86_64", device: pixel_7 }
+          - { mode: tv, image: "system-images;android-36;google-tv;x86_64", device: tv_1080p, ram: 4096 }
+          - { mode: phone, image: "system-images;android-36;google_apis;x86_64", device: pixel_7, ram: 4096 }
+          - { mode: pomiar, image: "system-images;android-36;google-tv;x86_64", device: tv_1080p, ram: 2048 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -84,15 +89,21 @@ jobs:
           # Tworzy klucz adb. Emulator czyta go przy starcie i bez niego nie wpuściłby testu.
           adb start-server
           nohup emulator -avd kx -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
-            -memory 4096 -cores 4 > emulator.log 2>&1 &
+            -memory ${{ matrix.ram }} -cores 4 > emulator.log 2>&1 &
           sleep 5
           pgrep -f 'qemu-system|emulator' > /dev/null || { cat emulator.log; exit 1; }
           timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 3; done'
-          # Tuż po starcie systemu połączenie bywa zrywane, a aplikacje systemowe zajmują cały procesor.
+          # Tuż po starcie systemu połączenie bywa zrywane, a aplikacje systemowe zajmują cały procesor,
+          # przez co każda aplikacja wygląda na zawieszoną. Czekamy, aż obciążenie spadnie poniżej liczby rdzeni.
           sleep 45
+          timeout 300 bash -c 'until adb shell cat /proc/loadavg | awk "{ print; exit !(\$1 < 4) }"; do sleep 10; done' || true
           adb wait-for-device shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0'
+      - name: Zmierz pamięć i czas startu
+        if: matrix.mode == 'pomiar'
+        run: python3 e2e/pomiar.py apk screenshots
       - name: Przejdź całą aplikację
-        run: python3 e2e/run.py ${{ matrix.mode }} apk/app-release.apk screenshots
+        if: matrix.mode != 'pomiar'
+        run: python3 e2e/run.py ${{ matrix.mode }} apk screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -104,8 +115,8 @@ jobs:
 
   release:
     name: Wydanie
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, e2e]
+    if: github.event_name == 'workflow_dispatch'
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -123,9 +134,15 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "Brak sekretu KX_KEYSTORE_BASE64"; exit 1; }
           export KX_KEYSTORE_FILE="$RUNNER_TEMP/kx.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KX_KEYSTORE_FILE"
-          ./gradlew :app:assembleRelease -Pkx.updateRepo="$GITHUB_REPOSITORY"
-          cp app/build/outputs/apk/release/app-release.apk BrowserKX.apk
+          # Osobny plik na telewizor (32 bity) i na telefon (64 bity): każdy waży o połowę mniej niż wspólny.
+          build() {
+            ./gradlew :app:assembleRelease -Pkx.updateRepo="$GITHUB_REPOSITORY" -Pkx.abis="$1"
+            cp app/build/outputs/apk/release/app-release.apk "$2"
+          }
+          build arm64-v8a BrowserKX.apk
+          build armeabi-v7a KX-TV.apk
+          echo "VERSION=v$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
       - name: Opublikuj
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" BrowserKX.apk --title "Browser KX $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$VERSION" BrowserKX.apk KX-TV.apk --target "$GITHUB_SHA" --title "Browser KX ${VERSION#v}" --generate-notes

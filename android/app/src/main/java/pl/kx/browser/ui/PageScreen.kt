@@ -34,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -55,6 +57,7 @@ import pl.kx.browser.Browser
 import pl.kx.browser.Panel
 import pl.kx.browser.data.UrlInput
 import pl.kx.browser.engine.Tab
+import pl.kx.browser.engine.await
 import pl.kx.browser.tv.RemoteControl
 
 /** Strona. Na telewizorze zajmuje cały ekran i ma kursor, na telefonie ma pasek adresu. */
@@ -65,6 +68,10 @@ fun PageScreen(browser: Browser, remote: RemoteControl) {
     val isFullscreen = tab.isFullscreen
     val isPageVisible = !tab.showsHome
 
+    val isCovered = isPageVisible && LocalGlass.current.isOn && (browser.panel != null || browser.prompts.isNotEmpty())
+    var picture by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(isCovered, tab) { picture = if (isCovered) remote.view?.takePicture() else null }
     WindowState(isFullscreen, keepScreenOn = tab.isPlaying && isPageVisible)
 
     val insets = if (isFullscreen || isTv) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()
@@ -73,7 +80,10 @@ fun PageScreen(browser: Browser, remote: RemoteControl) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             PageView(tab, isPageVisible, Modifier.fillMaxSize().onSizeChanged { remote.resize(it.width, it.height) }) {
                 remote.view = it
+                // Silnik oddaje zdjęcie strony dopiero wtedy, gdy skończy rysować.
+                browser.finishDrawing = { it.takePicture() }
             }
+            picture?.let { PageBehindGlass(it, Modifier.fillMaxSize()) }
             if (isPageVisible && tab.isLoading) LoadingLine(tab.progress)
             if (remote.isCursorVisible) Cursor(remote)
             if (isTv && isPageVisible) CursorHint(browser, Modifier.align(Alignment.TopCenter))
@@ -106,6 +116,13 @@ private fun PageView(tab: Tab, isVisible: Boolean, modifier: Modifier, onCreated
     )
 }
 
+private suspend fun GeckoView.takePicture(): ImageBitmap? = try {
+    capturePixels().await()?.asImageBitmap()
+} catch (e: IllegalStateException) {
+    // Strona jeszcze nic nie narysowała: szkło pokaże wtedy samo tło.
+    null
+}
+
 @Composable
 private fun WindowState(isFullscreen: Boolean, keepScreenOn: Boolean) {
     val view = LocalView.current
@@ -123,15 +140,14 @@ private fun WindowState(isFullscreen: Boolean, keepScreenOn: Boolean) {
 
 @Composable
 private fun AddressBar(browser: Browser, tab: Tab) = Row(
-    Modifier.fillMaxWidth().height(56.dp).background(if (tab.isPrivate) Kx.SurfaceHigh else Kx.Background)
-        .padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).glass(RoundedCornerShape(26.dp), GlassTone.Control),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     KxIconButton(Icons.Default.Home, "Strona startowa", { browser.goHome() })
-    FocusBox({ browser.panel = Panel.Address }, Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
+    FocusBox({ browser.panel = Panel.Address }, Modifier.weight(1f), shape = RoundedCornerShape(24.dp)) {
         Row(
-            Modifier.height(42.dp).padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (tab.isSecure) Icon(Icons.Default.Lock, "Połączenie szyfrowane", Modifier.size(16.dp), Kx.TextMuted)
@@ -141,7 +157,7 @@ private fun AddressBar(browser: Browser, tab: Tab) = Row(
             Text(UrlInput.displayHost(tab.url), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
         }
     }
-    KxButton("${browser.tabs.size}", { browser.panel = Panel.Tabs }, Modifier.padding(start = 4.dp))
+    TabsButton(browser)
     KxIconButton(Icons.Default.MoreVert, "Menu", { browser.panel = Panel.Menu() })
 }
 
@@ -192,7 +208,7 @@ private fun CursorHint(browser: Browser, modifier: Modifier) {
     Text(
         "Strzałki: kursor  •  OK: kliknij  •  Przytrzymaj OK: menu  •  Wstecz: cofnij\n" +
             "Dojedź kursorem do krawędzi, żeby przewinąć stronę",
-        modifier.padding(24.dp).background(Kx.SurfaceHigh, RoundedCornerShape(16.dp))
+        modifier.padding(24.dp).glass(RoundedCornerShape(26.dp), GlassTone.Dialog)
             .padding(horizontal = 24.dp, vertical = 14.dp),
         color = Kx.Text, textAlign = TextAlign.Center, lineHeight = 24.sp,
     )

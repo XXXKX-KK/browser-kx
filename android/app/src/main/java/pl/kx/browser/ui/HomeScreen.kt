@@ -1,29 +1,31 @@
 package pl.kx.browser.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,68 +36,76 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.hazeSource
 import pl.kx.browser.Browser
 import pl.kx.browser.Panel
+import pl.kx.browser.R
 import pl.kx.browser.data.Bookmark
 import pl.kx.browser.data.UrlInput
 import pl.kx.browser.engine.UiPrompt
 
-/** Ekran startowy: wyszukiwanie i ulubione strony na dużych kafelkach. */
+/** Ekran startowy: szklany pasek wyszukiwania i ulubione strony. */
 @Composable
 fun HomeScreen(browser: Browser) {
     val isTv = browser.isTv
-    val isPrivate = browser.current.isPrivate
     var edited by remember { mutableStateOf<Bookmark?>(null) }
 
-    val background = Brush.verticalGradient(
-        listOf(if (isPrivate) Kx.SurfaceHigh else lerp(Kx.Background, Kx.Purple, 0.16f), Kx.Background),
-    )
     LazyVerticalGrid(
-        columns = if (isTv) GridCells.Fixed(5) else GridCells.Adaptive(100.dp),
-        modifier = Modifier.fillMaxSize().background(background).safeDrawingPadding(),
-        contentPadding = if (isTv) PaddingValues(horizontal = 56.dp, vertical = 32.dp) else PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 12.dp),
+        columns = if (isTv) GridCells.Fixed(6) else GridCells.Adaptive(84.dp),
+        modifier = Modifier.fillMaxSize().hazeSource(LocalGlass.current.backdrop, zIndex = 1f).safeDrawingPadding(),
+        contentPadding = if (isTv) PaddingValues(horizontal = 56.dp, vertical = 28.dp) else PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 8.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { Header(browser) }
-        item(span = { GridItemSpan(maxLineSpan) }) { SearchBar(browser) }
+        fullWidth { Header(browser) }
+        fullWidth { SearchBar(browser) }
         browser.update?.let { update ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            fullWidth {
                 KxRow(
                     "Jest nowa wersja ${update.version}", { browser.download(update.downloadUrl) },
                     subtitle = "Kliknij, żeby pobrać i zainstalować", icon = Icons.Default.Add, isSelected = true,
                 )
             }
         }
-        if (isPrivate) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+        if (browser.current.isPrivate) {
+            fullWidth {
                 Text(
                     "Karta prywatna: historia, ciasteczka i wpisane dane znikną po jej zamknięciu. " +
                         "Dostawca internetu i strony nadal widzą, że je odwiedzasz.",
-                    color = Kx.TextMuted, fontSize = 14.sp,
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = Kx.TextMuted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
                 )
-            }
-        } else {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Ulubione", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Kx.Text)
             }
         }
         itemsIndexed(browser.library.bookmarks, key = { _, item -> item.id }) { _, bookmark ->
-            Tile(bookmark, isTv, onClick = { browser.open(bookmark.url) }, onLongClick = { edited = bookmark })
+            BookmarkTile(bookmark, isTv, onClick = { browser.open(bookmark.url) }, onLongClick = { edited = bookmark })
         }
         item { AddTile(isTv) { browser.show(addBookmarkPrompt(browser)) } }
     }
 
-    edited?.let { bookmark -> EditBookmarkPanel(browser, bookmark) { edited = null } }
+    PanelHost(edited, isTv, isLarge = { false }, onClose = { edited = null }) { bookmark ->
+        EditBookmarkPanel(browser, bookmark) { edited = null }
+    }
 }
+
+private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
+    item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
 private fun Header(browser: Browser) = Row(
@@ -107,74 +117,106 @@ private fun Header(browser: Browser) = Row(
         append("Browser ")
         withStyle(SpanStyle(color = Kx.PurpleLight)) { append("KX") }
     }
-    Text(
-        name, Modifier.weight(1f), fontSize = if (browser.isTv) 30.sp else 24.sp,
-        fontWeight = FontWeight.Black, color = Kx.Text,
-    )
-    KxButton("Karty: ${browser.tabs.size}", { browser.panel = Panel.Tabs })
-    KxIconButton(Icons.Default.Settings, "Ustawienia", { browser.panel = Panel.Settings })
-    KxIconButton(Icons.Default.Menu, "Menu", { browser.panel = Panel.Menu() })
+    Text(name, Modifier.weight(1f).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Kx.Text)
+    Row(Modifier.glass(RoundedCornerShape(24.dp), GlassTone.Control), verticalAlignment = Alignment.CenterVertically) {
+        TabsButton(browser)
+        KxIconButton(Icons.Default.Menu, "Menu", { browser.panel = Panel.Menu() })
+    }
+}
+
+/** Liczba otwartych kart w ramce, jak w innych przeglądarkach. */
+@Composable
+fun TabsButton(browser: Browser) = FocusBox(
+    { browser.panel = Panel.Tabs },
+    Modifier.size(48.dp).semantics { contentDescription = "Karty: ${browser.tabs.size}" },
+    shape = CircleShape,
+) {
+    Box(
+        Modifier.align(Alignment.Center).size(23.dp).border(2.dp, Kx.Text, RoundedCornerShape(7.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("${browser.tabs.size}", fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = Kx.Text)
+    }
 }
 
 @Composable
-private fun SearchBar(browser: Browser) = FocusBox(
-    onClick = { browser.panel = Panel.Address },
-    modifier = Modifier.fillMaxWidth().then(if (browser.isTv) rememberInitialFocus() else Modifier),
-    color = Kx.SurfaceHigh,
-    shape = RoundedCornerShape(28.dp),
+private fun SearchBar(browser: Browser) = Box(
+    Modifier.fillMaxWidth().padding(vertical = if (browser.isTv) 18.dp else 14.dp),
+    contentAlignment = Alignment.Center,
 ) {
+    val shape = RoundedCornerShape(32.dp)
     Row(
-        Modifier.height(if (browser.isTv) 60.dp else 54.dp).padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.widthIn(max = 680.dp).fillMaxWidth().glass(shape, GlassTone.Control),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = if (browser.current.isPrivate) Icons.Default.Lock else Icons.Default.Search
-        Icon(icon, null, tint = Kx.PurpleLight)
-        Text("Szukaj lub wpisz adres", color = Kx.TextMuted, fontSize = 18.sp, maxLines = 1)
-    }
-}
-
-@Composable
-private fun Tile(bookmark: Bookmark, isTv: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) = FocusBox(
-    onClick,
-    Modifier.fillMaxWidth().aspectRatio(if (isTv) 1.5f else 1f),
-    onLongClick,
-    shape = RoundedCornerShape(18.dp),
-    focusedScale = if (isTv) 1.07f else 1f,
-) {
-    val host = UrlInput.displayHost(bookmark.url)
-    Column(
-        Modifier.fillMaxSize().padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val tint = Kx.Tiles[Math.floorMod(host.hashCode(), Kx.Tiles.size)]
-        Box(
-            Modifier.size(if (isTv) 48.dp else 44.dp).background(tint, RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
+        FocusBox(
+            onClick = { browser.panel = Panel.Address },
+            modifier = Modifier.weight(1f).then(if (browser.isTv) rememberInitialFocus() else Modifier),
+            shape = shape,
         ) {
-            Text(bookmark.title.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Kx.Text)
+            Row(
+                Modifier.height(64.dp).padding(start = 22.dp, end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val icon = if (browser.current.isPrivate) Icons.Default.Lock else Icons.Default.Search
+                Icon(icon, null, tint = Kx.PurpleLight)
+                Text("Szukaj lub wpisz adres", color = Kx.TextMuted, fontSize = 18.sp, maxLines = 1)
+            }
         }
-        Text(bookmark.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (browser.voice.isAvailable) MicButton(browser, Modifier.padding(4.dp), size = 56.dp)
     }
 }
 
 @Composable
-private fun AddTile(isTv: Boolean, onClick: () -> Unit) = FocusBox(
-    onClick,
-    Modifier.fillMaxWidth().aspectRatio(if (isTv) 1.5f else 1f),
-    shape = RoundedCornerShape(18.dp),
-    focusedScale = if (isTv) 1.07f else 1f,
-) {
-    Column(
-        Modifier.align(Alignment.Center),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Icons.Default.Add, null, Modifier.size(32.dp), tint = Kx.PurpleLight)
-        Text("Dodaj stronę", fontSize = 14.sp)
+fun MicButton(browser: Browser, modifier: Modifier = Modifier, size: Dp = 48.dp) =
+    KxIconButton(ImageVector.vectorResource(R.drawable.ic_mic), VOICE_LABEL, browser::openVoice, modifier, size)
+
+@Composable
+private fun BookmarkTile(bookmark: Bookmark, isTv: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val host = UrlInput.displayHost(bookmark.url)
+    val tint = Kx.Tiles[Math.floorMod(host.hashCode(), Kx.Tiles.size)]
+    Tile(bookmark.title, isTv, onClick, onLongClick, Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.22f), tint))) {
+        Text(bookmark.title.take(1).uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }
+
+@Composable
+private fun AddTile(isTv: Boolean, onClick: () -> Unit) =
+    Tile("Dodaj", isTv, onClick, onLongClick = null, SolidColor(Kx.Fill)) {
+        Icon(Icons.Default.Add, null, Modifier.size(28.dp), tint = Kx.PurpleLight)
+    }
+
+@Composable
+private fun Tile(
+    title: String,
+    isTv: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    background: Brush,
+    symbol: @Composable () -> Unit,
+) = FocusBox(
+    onClick,
+    Modifier.fillMaxWidth(),
+    onLongClick,
+    shape = RoundedCornerShape(26.dp),
+    focusedScale = if (isTv) 1.08f else 1f,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val shape = RoundedCornerShape(19.dp)
+        Box(
+            Modifier.size(64.dp).background(background, shape).border(1.dp, TileEdge, shape),
+            contentAlignment = Alignment.Center,
+        ) { symbol() }
+        Text(title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private val TileEdge = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x0DFFFFFF)))
 
 private fun addBookmarkPrompt(browser: Browser) = UiPrompt.Text(
     "Dodaj stronę", "Adres strony, np. onet.pl", "",
