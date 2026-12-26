@@ -42,7 +42,7 @@ jobs:
       # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora i z testowym adresem aktualizacji.
       - run: ./gradlew :app:assembleRelease :fakespeech:assembleDebug -Pkx.abis=x86_64 -Pkx.updateUrl=http://localhost:8765/wydanie
       - run: mkdir apk && cp app/build/outputs/apk/release/app-release.apk e2e/fakespeech/build/outputs/apk/debug/fakespeech-debug.apk apk/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk-emulator
           path: android/apk
@@ -104,7 +104,7 @@ jobs:
       - name: Przejdź całą aplikację
         if: matrix.mode != 'pomiar'
         run: python3 e2e/run.py ${{ matrix.mode }} apk screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: zrzuty-${{ matrix.mode }}
