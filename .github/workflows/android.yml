@@ -63,7 +63,7 @@ jobs:
           - { mode: pomiar, image: "system-images;android-36;google-tv;x86_64", device: tv_1080p, ram: 2048 }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: apk-emulator, path: android/apk }
       - name: Włącz przyspieszenie emulatora
         run: |
