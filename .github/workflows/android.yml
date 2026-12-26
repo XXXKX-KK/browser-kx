@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: ./gradlew :app:testDebugUnitTest :app:lintRelease
 
@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21, cache: gradle }
       # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora i z testowym adresem aktualizacji.
       - run: ./gradlew :app:assembleRelease :fakespeech:assembleDebug -Pkx.abis=x86_64 -Pkx.updateUrl=http://localhost:8765/wydanie
@@ -123,7 +123,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - name: Zbuduj i podpisz
         env:
