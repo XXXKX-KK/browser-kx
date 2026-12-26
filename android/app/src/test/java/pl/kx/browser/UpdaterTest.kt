@@ -25,20 +25,20 @@ class UpdaterTest {
     val temporary = TemporaryFolder()
 
     private val folder get() = File(temporary.root, "updates")
-    private val update = Update("0.3.0", "https://github.com/KX-TV.apk")
+    private val update = Update("0.3.0", "https://github.com/KX-aktualizacja-32.apk")
     private val installed = mutableListOf<String>()
     private val seen = mutableListOf<UpdateState>()
     private var release: String? = release("v0.3.0")
     private var isDownloadWorking = true
 
-    private fun release(tag: String, file: String = "KX-TV.apk") =
+    private fun release(tag: String, file: String = "KX-aktualizacja-32.apk") =
         """{"tag_name":"$tag","assets":[{"name":"Inny.apk","browser_download_url":"https://x"},
            {"name":"$file","browser_download_url":"https://github.com/$file"}]}"""
 
     private fun updater(): Updater {
         lateinit var updater: Updater
         updater = Updater(
-            isEnabled = true, folder, "0.2.2", "KX-TV.apk",
+            isEnabled = true, folder, "0.2.2", "KX-aktualizacja-32.apk",
             fetchRelease = { release ?: throw IOException("brak sieci") },
             download = { url, target, onProgress ->
                 assertEquals(update.downloadUrl, url)

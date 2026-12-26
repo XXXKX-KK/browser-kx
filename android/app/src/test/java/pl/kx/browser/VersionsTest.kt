@@ -17,8 +17,8 @@ class VersionsTest {
 
     @Test
     fun `aktualizacja pasuje do zainstalowanej aplikacji`() {
-        assertEquals("BrowserKX.apk", Versions.apkName(is64Bit = true))
-        assertEquals("KX-TV.apk", Versions.apkName(is64Bit = false))
+        assertEquals("KX-aktualizacja-64.apk", Versions.updateName(is64Bit = true))
+        assertEquals("KX-aktualizacja-32.apk", Versions.updateName(is64Bit = false))
     }
 
     @Test

@@ -1,8 +1,7 @@
 # Browser KX
 
 Własna przeglądarka internetowa na telewizor z Google TV i telefon z Androidem, na silniku Firefoksa (GeckoView).
-Telewizor instaluje plik `KX-TV.apk`, a telefon `BrowserKX.apk`. To ta sama aplikacja, tylko z silnikiem dla innego
-procesora, i sama rozpoznaje telewizor.
+Telewizor i telefon instalują ten sam plik `BrowserKX.apk`, a aplikacja sama rozpoznaje telewizor.
 
 | Etap | Co zawiera | Stan |
 |---|---|---|
@@ -16,7 +15,7 @@ procesora, i sama rozpoznaje telewizor.
 ## Instalacja na telewizorze
 
 1. Zainstaluj na telewizorze ze Sklepu Play darmową aplikację **Downloader**.
-2. Wpisz w niej adres: `github.com/XXXKX-KK/browser-kx/releases/latest/download/KX-TV.apk`
+2. Wpisz w niej adres: `github.com/XXXKX-KK/browser-kx/releases/latest/download/BrowserKX.apk`
 3. Za pierwszym razem telewizor zapyta o zgodę na instalowanie z tego źródła. Zezwól i wróć.
 
 Adresu nie trzeba wpisywać pilotem: aplikacja **Google TV** na telefonie ma pilota z klawiaturą,
@@ -28,7 +27,7 @@ też na ekranie startowym. Za pierwszym razem system zapyta o zgodę na instalow
 ## Instalacja na telefonie
 
 Pobierz [BrowserKX.apk](https://github.com/XXXKX-KK/browser-kx/releases/latest/download/BrowserKX.apk),
-otwórz go i zezwól na instalowanie z tego źródła. Na bardzo starym telefonie (32 bity) użyj `KX-TV.apk`.
+otwórz go i zezwól na instalowanie z tego źródła.
 
 ## Pilot
 
@@ -82,4 +81,5 @@ i `KX_KEYSTORE_PASSWORD` (GitHub). Nigdy nie trafia do repozytorium. Bez klucza 
 deweloperskim, który nadaje się tylko do testów.
 
 **Wydanie.** Podnieś `versionCode` i `versionName`, a potem na GitHubie: Actions → Android → „Run workflow”.
-Po testach jednostkowych powstaje wydanie z podpisanymi plikami `BrowserKX.apk` i `KX-TV.apk`.
+Po testach jednostkowych powstaje wydanie z podpisanymi plikami: `BrowserKX.apk` do pierwszej instalacji (oba silniki)
+oraz `KX-aktualizacja-32.apk` i `KX-aktualizacja-64.apk`, o połowę mniejsze, które pobiera sama przeglądarka.

@@ -81,7 +81,7 @@ class Browser(private val app: Application) {
     val engine = Engine(app, settings, isTv, device.isLowMemory)
     private val tabStore = TabStore(app)
     val updater = Updater(
-        BuildConfig.UPDATE_URL.isNotEmpty(), File(app.filesDir, "updates"), BuildConfig.VERSION_NAME, Versions.apkName(Process.is64Bit()),
+        BuildConfig.UPDATE_URL.isNotEmpty(), File(app.filesDir, "updates"), BuildConfig.VERSION_NAME, Versions.updateName(Process.is64Bit()),
         fetchRelease = { engine.http.fetchText(BuildConfig.UPDATE_URL) }, engine.http::downloadTo, ::install,
     )
     val siteIcons = SiteIcons(File(app.filesDir, "icons"), engine.http::fetchStart)

@@ -134,15 +134,23 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "Brak sekretu KX_KEYSTORE_BASE64"; exit 1; }
           export KX_KEYSTORE_FILE="$RUNNER_TEMP/kx.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KX_KEYSTORE_FILE"
-          # Osobny plik na telewizor (32 bity) i na telefon (64 bity): każdy waży o połowę mniej niż wspólny.
+          # BrowserKX.apk ma oba silniki i pasuje do każdego urządzenia: nie zgadujemy, jaki procesor ma telewizor.
+          # Pliki tylko z jednym silnikiem pobiera już działająca aplikacja, która wie, którego używa.
           build() {
             ./gradlew :app:assembleRelease -Pkx.updateRepo="$GITHUB_REPOSITORY" -Pkx.abis="$1"
             cp app/build/outputs/apk/release/app-release.apk "$2"
           }
-          build arm64-v8a BrowserKX.apk
-          build armeabi-v7a KX-TV.apk
+          build armeabi-v7a,arm64-v8a BrowserKX.apk
+          build arm64-v8a KX-aktualizacja-64.apk
+          build armeabi-v7a KX-aktualizacja-32.apk
+          for abi in armeabi-v7a arm64-v8a; do
+            unzip -l BrowserKX.apk | grep -q "lib/$abi/libxul.so" || { echo "Brak silnika $abi"; exit 1; }
+          done
           echo "VERSION=v$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)" >> "$GITHUB_ENV"
       - name: Opublikuj
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$VERSION" BrowserKX.apk KX-TV.apk --target "$GITHUB_SHA" --title "Browser KX ${VERSION#v}" --generate-notes
+        run: >
+          gh release create "$VERSION" BrowserKX.apk KX-aktualizacja-32.apk KX-aktualizacja-64.apk
+          --target "$GITHUB_SHA" --title "Browser KX ${VERSION#v}" --generate-notes
+          --notes "Do instalacji na telewizorze i telefonie służy **BrowserKX.apk**. Pozostałe pliki pobiera sama przeglądarka."

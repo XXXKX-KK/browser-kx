@@ -120,7 +120,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", 'attachment; filename="dokument.pdf"')
         elif self.path == "/wydanie":
             apk = {"browser_download_url": f"{SITE}/aktualizacja.apk"}
-            body = json.dumps({"tag_name": self.release, "assets": [{"name": "BrowserKX.apk", **apk}]}).encode()
+            body = json.dumps({"tag_name": self.release, "assets": [{"name": "KX-aktualizacja-64.apk", **apk}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
         elif self.path == "/aktualizacja.apk":

@@ -13,10 +13,10 @@ object Versions {
     }
 
     /**
-     * Każdy plik ma silnik tylko dla jednego rodzaju procesora, dlatego jest o połowę mniejszy.
-     * Aktualizacja musi być tego samego rodzaju co zainstalowana aplikacja.
+     * Plik do pierwszej instalacji pasuje do każdego urządzenia, bo ma silnik dla obu rodzajów procesora.
+     * Działająca aplikacja wie już, którego używa, więc pobiera plik tylko z nim: o połowę mniejszy.
      */
-    fun apkName(is64Bit: Boolean) = if (is64Bit) "BrowserKX.apk" else "KX-TV.apk"
+    fun updateName(is64Bit: Boolean) = if (is64Bit) "KX-aktualizacja-64.apk" else "KX-aktualizacja-32.apk"
 
     private fun parse(version: String): List<Int>? =
         version.trim().removePrefix("v").split('.').map { it.toIntOrNull() ?: return null }
