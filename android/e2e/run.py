@@ -101,6 +101,8 @@ def green_png(size):
 
 class Site(http.server.BaseHTTPRequestHandler):
     events = []
+    # Wersja, którą serwer podaje jako ostatnie wydanie przeglądarki.
+    release = "v0.0.1"
 
     def do_GET(self):
         pages = {"/": PAGE, "/druga": SECOND, "/film": VIDEO, "/nowa-karta": NEW_TAB, "/okna": LINKS}
@@ -116,6 +118,16 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Content-Disposition", 'attachment; filename="dokument.pdf"')
+        elif self.path == "/wydanie":
+            apk = {"browser_download_url": f"{SITE}/aktualizacja.apk"}
+            body = json.dumps({"tag_name": self.release, "assets": [{"name": "BrowserKX.apk", **apk}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+        elif self.path == "/aktualizacja.apk":
+            body = (APKS / "app-release.apk").read_bytes()
+            self.events.append({"name": "aktualizacja"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
         elif self.path == "/ikona.png":
             body = green_png(180)
             self.events.append({"name": "ikona", "cookie": self.headers["Cookie"]})
@@ -297,6 +309,40 @@ def launch():
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.{category} -n {PACKAGE}/.MainActivity")
 
 
+def install_time():
+    return re.search(r"lastUpdateTime=(.*)", shell(f"dumpsys package {PACKAGE}"))[1]
+
+
+def start_update():
+    """Zgodę na instalowanie z tego źródła daje się raz, w ustawieniach systemu."""
+    shell(f"appops set {PACKAGE} REQUEST_INSTALL_PACKAGES allow")
+    Site.release = "v9.0.0"
+    Site.events.clear()
+    return install_time()
+
+
+def press_in_installer(*names):
+    """Przycisk w systemowym oknie instalacji. Na telewizorze podświetlone jest najpierw „Anuluj” albo nic."""
+    button = wait(f"przycisk {names}", lambda: [n for n in nodes() if label(n) in names], 90)[0]
+    if MODE != "tv":
+        return tap_node(button)
+    for direction in ("DPAD_LEFT", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_LEFT"):
+        if focused_text() in names:
+            break
+        key(direction)
+    assert focused_text() in names, f"Podświetlone zamiast {names}: {focused_text()!r}"
+    key("DPAD_CENTER")
+
+
+def confirm_update(before):
+    press_in_installer("Update", "Install")
+    wait("nowa wersja zainstalowana", lambda: install_time() != before, 90)
+    Site.release = "v0.0.1"
+    press_in_installer("Open")
+    wait_text("Szukaj lub wpisz adres", 60)
+    wait_text("YouTube")
+
+
 # Telewizor: tylko klawisze pilota
 
 def tv_home():
@@ -456,6 +502,27 @@ def tv_quick_back():
         frames = re.findall(r"Skipped (\d+) frames", adb("logcat", "-d", f"--pid={pid}", check=False))
         print(f"      próba {attempt}: ekran startowy po {time.time() - start:.1f} s, "
               f"najdłuższy zastój {max(map(int, frames), default=0) / 60:.1f} s", flush=True)
+
+
+def tv_update():
+    before = start_update()
+    launch()
+    wait_text("YouTube", 60)
+    # Przy uruchomieniu przeglądarka sprawdza sama, więc nowa wersja może już być na ekranie startowym.
+    key("MENU", pause=1)
+    focus_on("Ustawienia")
+    key("DPAD_CENTER", pause=1)
+    wait_text("Blokada reklam")
+    if "Sprawdź aktualizację" in focused_text():
+        shot("10-sprawdz")
+        key("DPAD_CENTER")
+        wait("nowa wersja w podświetlonym wierszu", lambda: "Jest nowa wersja 9.0.0" in focused_text())
+    shot("10-nowa-wersja")
+    key("DPAD_CENTER")
+    wait_event("aktualizacja")
+    wait("systemowe pytanie o instalację", lambda: [n for n in nodes() if label(n) in ("Update", "Install")], 90)
+    shot("10-instalacja")
+    confirm_update(before)
 
 
 # Telefon: dotyk
@@ -628,12 +695,29 @@ def phone_site_icon():
     shot("9-ikona-strony")
 
 
+def phone_update():
+    before = start_update()
+    launch()
+    tap("Menu")
+    tap("Ustawienia")
+    wait_text("Blokada reklam")
+    shot("10-sprawdz")
+    if not on_screen("Jest nowa wersja"):
+        tap("Sprawdź aktualizację")
+    tap("Jest nowa wersja 9.0.0")
+    wait_event("aktualizacja")
+    wait("systemowe pytanie o instalację", lambda: [n for n in nodes() if label(n) in ("Update", "Install")], 90)
+    shot("10-instalacja")
+    confirm_update(before)
+
+
 STEPS = {
     "tv": [tv_home, tv_voice, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore,
-           tv_quick_back],
+           tv_quick_back, tv_update],
     "phone": [
         phone_home, phone_voice, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf,
         phone_select, phone_sheet_gesture, phone_menu_and_private, phone_site_icon,
+        phone_update,
     ],
 }
 

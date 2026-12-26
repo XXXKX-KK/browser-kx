@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.SystemClock
+import android.os.Process
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import pl.kx.browser.data.SavedTabs
 import pl.kx.browser.data.Settings
 import pl.kx.browser.data.TabStore
 import pl.kx.browser.data.UrlInput
+import pl.kx.browser.data.Versions
 import pl.kx.browser.engine.DownloadedFile
 import pl.kx.browser.engine.Downloads
 import pl.kx.browser.engine.Engine
@@ -39,9 +41,10 @@ import pl.kx.browser.engine.SiteIcons
 import pl.kx.browser.engine.fetchStart
 import pl.kx.browser.engine.Tab
 import pl.kx.browser.engine.UiPrompt
-import pl.kx.browser.engine.Update
-import pl.kx.browser.engine.UpdateChecker
+import pl.kx.browser.engine.Updater
 import pl.kx.browser.engine.await
+import pl.kx.browser.engine.downloadTo
+import pl.kx.browser.engine.fetchText
 import pl.kx.browser.engine.formatSize
 import pl.kx.browser.voice.VoiceInput
 
@@ -77,7 +80,10 @@ class Browser(private val app: Application) {
     val downloads = Downloads(app, scope)
     val engine = Engine(app, settings, isTv, device.isLowMemory)
     private val tabStore = TabStore(app)
-    private val updates = UpdateChecker(engine.http)
+    val updater = Updater(
+        BuildConfig.UPDATE_URL.isNotEmpty(), File(app.filesDir, "updates"), BuildConfig.VERSION_NAME, Versions.apkName(Process.is64Bit()),
+        fetchRelease = { engine.http.fetchText(BuildConfig.UPDATE_URL) }, engine.http::downloadTo, ::install,
+    )
     val siteIcons = SiteIcons(File(app.filesDir, "icons"), engine.http::fetchStart)
 
     private var nextTabId = 1L
@@ -87,8 +93,6 @@ class Browser(private val app: Application) {
     var panel by mutableStateOf<Panel?>(null)
     val prompts = mutableStateListOf<UiPrompt>()
     var message by mutableStateOf<String?>(null)
-        private set
-    var update by mutableStateOf<Update?>(null)
         private set
 
     var host: ActivityHost? = null
@@ -119,7 +123,7 @@ class Browser(private val app: Application) {
                 showMessage("Przygotowuję blokadę reklam. Pierwsza strona może wczytać się wolniej.")
             })
         }
-        scope.launch { update = updates.check() }
+        if (updater.isEnabled) scope.launch { updater.start() }
     }
 
     // Karty
@@ -499,6 +503,15 @@ class Browser(private val app: Application) {
         if (host?.startSafely(downloads.openIntent(file)) != true) {
             showMessage("Nie masz aplikacji, która otworzy ten plik.")
         }
+    }
+
+    fun continueUpdate() {
+        scope.launch { updater.next() }
+    }
+
+    private fun install(file: File) {
+        // Gdy w czasie pobierania ktoś wyszedł z aplikacji, na instalację poczeka przycisk.
+        if (isForeground && host?.startSafely(downloads.installIntent(file)) != true) showMessage("Nie można otworzyć instalatora.")
     }
 
     // Prywatność i życie aplikacji

@@ -347,12 +347,13 @@ fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia",
     val settings = browser.settings
     val context = LocalContext.current
     LazyColumn(verticalArrangement = ListSpacing) {
+        if (browser.updater.isEnabled) item { UpdateRow(browser, initialFocus) }
         item {
             KxRow("Wyszukiwarka", {
                 browser.choose("Wyszukiwarka", SearchEngine.entries, settings.searchEngine, { it.label }) {
                     settings.searchEngine = it
                 }
-            }, initialFocus, value = settings.searchEngine.label)
+            }, if (browser.updater.isEnabled) Modifier else initialFocus, value = settings.searchEngine.label)
         }
         item {
             KxRow(

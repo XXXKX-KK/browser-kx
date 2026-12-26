@@ -80,14 +80,7 @@ fun HomeScreen(browser: Browser) {
     ) {
         fullWidth { Header(browser) }
         fullWidth { SearchBar(browser) }
-        browser.update?.let { update ->
-            fullWidth {
-                KxRow(
-                    "Jest nowa wersja ${update.version}", { browser.download(update.downloadUrl) },
-                    subtitle = "Kliknij, żeby pobrać i zainstalować", icon = Icons.Default.Add, isSelected = true,
-                )
-            }
-        }
+        if (browser.updater.hasUpdate) fullWidth { UpdateRow(browser, isSelected = true) }
         if (browser.current.isPrivate) {
             fullWidth {
                 Text(

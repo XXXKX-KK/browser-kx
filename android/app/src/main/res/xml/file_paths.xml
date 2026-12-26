@@ -2,4 +2,5 @@
 <paths>
     <external-files-path name="pobrane" path="Pobrane/" />
     <files-path name="pobrane_wewnetrzne" path="Pobrane/" />
+    <files-path name="aktualizacja" path="updates/" />
 </paths>

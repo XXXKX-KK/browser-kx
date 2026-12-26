@@ -56,7 +56,13 @@ class RemoteControl(private val browser: Browser, density: Float) {
 
     fun onKey(event: KeyEvent): Boolean {
         if (onMediaKey(event)) return true
-        if (!isActive || browser.panel != null) return false
+        if (browser.panel != null) return false
+        // Także na ekranie startowym, gdzie nie ma kursora.
+        if (browser.isTv && event.keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event.action == KeyEvent.ACTION_UP) browser.panel = Panel.Menu()
+            return true
+        }
+        if (!isActive) return false
         return when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -68,11 +74,6 @@ class RemoteControl(private val browser: Browser, density: Float) {
 
             KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_UP -> onPageKey(event, -1)
             KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> onPageKey(event, 1)
-
-            KeyEvent.KEYCODE_MENU -> {
-                if (event.action == KeyEvent.ACTION_UP) browser.panel = Panel.Menu()
-                true
-            }
 
             else -> false
         }

@@ -22,7 +22,8 @@ procesora, i sama rozpoznaje telewizor.
 Adresu nie trzeba wpisywać pilotem: aplikacja **Google TV** na telefonie ma pilota z klawiaturą,
 w której można go wkleić.
 
-Kolejne wersje znajdziesz na ekranie startowym przeglądarki, gdy tylko się ukażą.
+Kolejne wersje pobiera i instaluje sama przeglądarka: Menu → Ustawienia → **Sprawdź aktualizację**. Nowa wersja pokaże się
+też na ekranie startowym. Za pierwszym razem system zapyta o zgodę na instalowanie z Browser KX.
 
 ## Instalacja na telefonie
 

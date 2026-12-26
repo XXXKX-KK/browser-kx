@@ -25,9 +25,12 @@ android {
         applicationId = "pl.kx.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("kx.updateRepo").get()}\"")
+        versionCode = 4
+        versionName = "0.2.2"
+        val updateRepo = providers.gradleProperty("kx.updateRepo").get()
+        val updateUrl = providers.gradleProperty("kx.updateUrl").orNull
+            ?: if (updateRepo.isEmpty()) "" else "https://api.github.com/repos/$updateRepo/releases/latest"
+        buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
         ndk {
             abiFilters += providers.gradleProperty("kx.abis").get().split(",")
         }

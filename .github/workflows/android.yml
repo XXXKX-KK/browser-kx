@@ -39,8 +39,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21, cache: gradle }
-      # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora.
-      - run: ./gradlew :app:assembleRelease :fakespeech:assembleDebug -Pkx.abis=x86_64
+      # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora i z testowym adresem aktualizacji.
+      - run: ./gradlew :app:assembleRelease :fakespeech:assembleDebug -Pkx.abis=x86_64 -Pkx.updateUrl=http://localhost:8765/wydanie
       - run: mkdir apk && cp app/build/outputs/apk/release/app-release.apk e2e/fakespeech/build/outputs/apk/debug/fakespeech-debug.apk apk/
       - uses: actions/upload-artifact@v4
         with:
