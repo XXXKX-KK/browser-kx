@@ -9,21 +9,25 @@ Użycie: run.py tv|phone KATALOG_Z_APK KATALOG_NA_ZRZUTY
 import http.server
 import json
 import re
+import struct
 import subprocess
 import sys
 import threading
 import time
 import traceback
+import zlib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 PACKAGE = "pl.kx.browser"
 PORT = 8765
+GREEN = (0, 200, 83)
 SITE = f"http://localhost:{PORT}"
 MODE, APKS, SHOTS = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 
 PAGE = """<!doctype html><html lang="pl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Strona testowa</title>
+<link rel="apple-touch-icon" href="/ikona.png">
 <style>
  body{margin:0;font:20px sans-serif;background:#fff;color:#111;height:4000px}
  #big{position:fixed;inset:35% 30%;background:#ddd;display:grid;place-items:center;font-size:32px}
@@ -86,6 +90,15 @@ trailer<</Root 1 0 R>>
 %%EOF"""
 
 
+def green_png(size):
+    """Zielony kwadrat: tego koloru test szuka potem na ekranie startowym."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = (b"\0" + bytes(GREEN) * size) * size
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     events = []
 
@@ -103,6 +116,11 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Content-Disposition", 'attachment; filename="dokument.pdf"')
+        elif self.path == "/ikona.png":
+            body = green_png(180)
+            self.events.append({"name": "ikona", "cookie": self.headers["Cookie"]})
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
         elif self.path in pages:
             body = pages[self.path].encode()
             self.send_response(200)
@@ -162,6 +180,14 @@ def hold(name, seconds):
 def shot(name):
     SHOTS.mkdir(parents=True, exist_ok=True)
     (SHOTS / f"{MODE}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def pixel(x, y):
+    """Kolor punktu na ekranie. Zrzut bez kompresji to nagłówek i cztery bajty na punkt."""
+    raw = adb("exec-out", "screencap", binary=True)
+    width, height = struct.unpack("<II", raw[:8])
+    start = len(raw) - width * height * 4 + (y * width + x) * 4
+    return tuple(raw[start:start + 3])
 
 
 def nodes():
@@ -586,12 +612,28 @@ def phone_menu_and_private():
     key("BACK")
 
 
+def phone_site_icon():
+    launch()
+    tap("Dodaj")
+    wait_text("Dodaj stronę")
+    type_text(f"localhost:{PORT}")
+    Site.events.clear()
+    key("ENTER")
+    icon = wait_event("ikona")
+    assert not icon["cookie"], icon
+    time.sleep(1)
+    x, y = center(wait_text("localhost")[0])
+    # Ikona leży nad podpisem.
+    wait("ikona strony na kafelku", lambda: GREEN in [pixel(x, y - up) for up in range(60, 260, 40)], 15)
+    shot("9-ikona-strony")
+
+
 STEPS = {
     "tv": [tv_home, tv_voice, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore,
            tv_quick_back],
     "phone": [
         phone_home, phone_voice, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf,
-        phone_select, phone_sheet_gesture, phone_menu_and_private,
+        phone_select, phone_sheet_gesture, phone_menu_and_private, phone_site_icon,
     ],
 }
 

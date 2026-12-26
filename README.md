@@ -51,6 +51,9 @@ Gdy urządzenie nie ma takiej usługi, przycisku nie widać. Przycisk mikrofonu 
 
 Szklane panele rozmywają to, co jest pod nimi. Jeśli telewizor zwalnia, wyłącz to w menu: Ustawienia → Efekt szkła.
 
+Ikonę strony dodanej do ulubionych przeglądarka pobiera prosto z tej strony i zapisuje na urządzeniu.
+Logotypy należą do ich właścicieli. Rysunki większości z nich pochodzą ze zbioru [Simple Icons](https://simpleicons.org) (CC0).
+
 ## Co warto wiedzieć
 
 - Netflix, Disney+ i podobne serwisy mogą nie działać. Używaj ich własnych aplikacji.

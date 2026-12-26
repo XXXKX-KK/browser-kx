@@ -1,5 +1,6 @@
 package pl.kx.browser.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +30,14 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,7 +60,9 @@ import pl.kx.browser.Browser
 import pl.kx.browser.Panel
 import pl.kx.browser.R
 import pl.kx.browser.data.Bookmark
+import pl.kx.browser.data.SiteLogo
 import pl.kx.browser.data.UrlInput
+import pl.kx.browser.engine.SiteIcon
 import pl.kx.browser.engine.UiPrompt
 
 /** Ekran startowy: szklany pasek wyszukiwania i ulubione strony. */
@@ -94,7 +99,13 @@ fun HomeScreen(browser: Browser) {
             }
         }
         itemsIndexed(browser.library.bookmarks, key = { _, item -> item.id }) { _, bookmark ->
-            BookmarkTile(bookmark, isTv, onClick = { browser.open(bookmark.url) }, onLongClick = { edited = bookmark })
+            // Wbudowanego logo nie trzeba pobierać.
+            if (SiteLogo.of(bookmark.url) == null) LaunchedEffect(bookmark.url) { browser.siteIcons.load(bookmark.url) }
+            BookmarkTile(
+                bookmark, browser.siteIcons[bookmark.url], isTv,
+                onClick = { browser.open(bookmark.url) },
+                onLongClick = { edited = bookmark },
+            )
         }
         item { AddTile(isTv) { browser.show(addBookmarkPrompt(browser)) } }
     }
@@ -173,11 +184,16 @@ fun MicButton(browser: Browser, modifier: Modifier = Modifier, size: Dp = 48.dp)
     KxIconButton(ImageVector.vectorResource(R.drawable.ic_mic), VOICE_LABEL, browser::openVoice, modifier, size)
 
 @Composable
-private fun BookmarkTile(bookmark: Bookmark, isTv: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val host = UrlInput.displayHost(bookmark.url)
-    val tint = Kx.Tiles[Math.floorMod(host.hashCode(), Kx.Tiles.size)]
-    Tile(bookmark.title, isTv, onClick, onLongClick, Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.22f), tint))) {
-        Text(bookmark.title.take(1).uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+internal fun BookmarkTile(bookmark: Bookmark, icon: SiteIcon?, isTv: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val logo = SiteLogo.of(bookmark.url)
+    val tint = Kx.Tiles[Math.floorMod(UrlInput.displayHost(bookmark.url).hashCode(), Kx.Tiles.size)]
+    val background = if (logo != null || icon != null) LogoGlass else Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.22f), tint))
+    Tile(bookmark.title, isTv, onClick, onLongClick, background) {
+        when {
+            logo != null -> Image(ImageVector.vectorResource(logo.icon), null, Modifier.size(36.dp * logo.scale))
+            icon != null -> Image(icon.image, null, if (icon.isFull) Modifier.fillMaxSize() else Modifier.size(38.dp))
+            else -> Text(bookmark.title.take(1).uppercase(), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
     }
 }
 
@@ -209,13 +225,15 @@ private fun Tile(
     ) {
         val shape = RoundedCornerShape(19.dp)
         Box(
-            Modifier.size(64.dp).background(background, shape).border(1.dp, TileEdge, shape),
+            Modifier.size(64.dp).clip(shape).background(background).border(1.dp, TileEdge, shape),
             contentAlignment = Alignment.Center,
         ) { symbol() }
         Text(title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Ciemne szkło pod kolorowym logo: marki zostają sobą, a ekran dalej jest czarno-fioletowy. */
+private val LogoGlass = Brush.verticalGradient(listOf(Color(0xFF372F50), Color(0xFF191524)))
 private val TileEdge = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x0DFFFFFF)))
 
 private fun addBookmarkPrompt(browser: Browser) = UiPrompt.Text(

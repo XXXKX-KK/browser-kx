@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -34,6 +35,8 @@ import pl.kx.browser.engine.Engine
 import pl.kx.browser.engine.PageElement
 import pl.kx.browser.engine.PagePrompts
 import pl.kx.browser.engine.SessionDelegates
+import pl.kx.browser.engine.SiteIcons
+import pl.kx.browser.engine.fetchStart
 import pl.kx.browser.engine.Tab
 import pl.kx.browser.engine.UiPrompt
 import pl.kx.browser.engine.Update
@@ -75,6 +78,7 @@ class Browser(private val app: Application) {
     val engine = Engine(app, settings, isTv, device.isLowMemory)
     private val tabStore = TabStore(app)
     private val updates = UpdateChecker(engine.http)
+    val siteIcons = SiteIcons(File(app.filesDir, "icons"), engine.http::fetchStart)
 
     private var nextTabId = 1L
     val tabs = mutableStateListOf<Tab>()
@@ -108,6 +112,7 @@ class Browser(private val app: Application) {
                 DEFAULT_BOOKMARKS.forEach { (title, url) -> library.addBookmark(url, title) }
                 settings.defaultsAdded = true
             }
+            siteIcons.keepOnly(library.bookmarks.map { it.url })
         }
         scope.launch {
             engine.adBlock.sync(onFirstInstall = {
@@ -551,7 +556,7 @@ class Browser(private val app: Application) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val CRASH_LOOP_MS = 30_000L
 
         /** Tyle aplikacja musi popracować, żeby uruchomienie uznać za udane. */
