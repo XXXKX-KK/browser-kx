@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Najważniejsze są tu nowe wersje silnika (GeckoView): zawierają poprawki bezpieczeństwa.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: weekly }
+    groups:
+      reszta:
+        patterns: ["*"]
+        exclude-patterns: ["org.mozilla.geckoview*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

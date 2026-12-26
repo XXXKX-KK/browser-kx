@@ -1,0 +1,91 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// Klucz podpisu: z pliku keystore.properties (lokalnie) albo ze zmiennych środowiskowych (GitHub Actions).
+val signing = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
+fun signingValue(key: String, env: String): String? =
+    signing.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val keystorePath = signingValue("storeFile", "KX_KEYSTORE_FILE")
+
+android {
+    namespace = "pl.kx.browser"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "pl.kx.browser"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("kx.updateRepo").get()}\"")
+        ndk {
+            abiFilters += providers.gradleProperty("kx.abis").get().split(",")
+        }
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = signingValue("storePassword", "KX_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "KX_KEY_ALIAS") ?: "browserkx"
+                keyPassword = storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Bez klucza (np. w testach na emulatorze) używany jest klucz deweloperski.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    packaging {
+        // Biblioteki silnika są w APK skompresowane: bez tego plik miałby ponad 300 MB.
+        jniLibs.useLegacyPackaging = true
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+
+    lint {
+        warningsAsErrors = false
+        abortOnError = true
+    }
+}
+
+dependencies {
+    implementation(libs.geckoview)
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.icons)
+
+    testImplementation(libs.junit)
+}

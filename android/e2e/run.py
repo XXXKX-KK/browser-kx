@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""Test całej aplikacji na emulatorze: instaluje gotowy plik APK i używa go tak jak człowiek.
+
+Na telewizorze wysyła wyłącznie klawisze pilota, na telefonie dotyka ekranu. Lokalny serwer
+udaje stronę internetową i zapisuje, co naprawdę do niej dotarło, więc wynik nie zależy od internetu.
+
+Użycie: run.py tv|phone ŚCIEŻKA_DO_APK KATALOG_NA_ZRZUTY
+"""
+import http.server
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+PACKAGE = "pl.kx.browser"
+PORT = 8765
+SITE = f"http://localhost:{PORT}"
+MODE, APK, SHOTS = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+
+PAGE = """<!doctype html><html lang="pl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Strona testowa</title>
+<style>
+ body{margin:0;font:20px sans-serif;background:#fff;color:#111;height:4000px}
+ #big{position:fixed;inset:35% 30%;background:#ddd;display:grid;place-items:center;font-size:32px}
+ #link{position:fixed;left:0;right:0;top:0;height:18%;background:#cde;display:grid;place-items:center}
+ #menu{position:fixed;left:0;top:35%;bottom:35%;width:28%;background:#eee}
+ #menu:hover{background:#8f8}
+</style>
+<a id="link" href="/druga">Link do drugiej strony</a>
+<div id="menu">menu</div>
+<div id="big">Kliknij</div>
+<script>
+ const log=(name,data={})=>fetch('/log',{method:'POST',body:JSON.stringify({name,...data})});
+ big.onclick=()=>{big.style.background='#fc6';log('klik')};
+ menu.onmouseenter=()=>log('najechanie');
+ let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>log('scroll',{y:scrollY}),200)});
+ log('otwarta',{width:innerWidth,dpr:devicePixelRatio,ua:navigator.userAgent});
+ addEventListener('resize',()=>log('rozmiar',{width:innerWidth,dpr:devicePixelRatio}));
+</script></html>"""
+
+SECOND = """<!doctype html><html lang="pl"><meta charset="utf-8"><title>Druga strona</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;font:24px sans-serif}a,select,input{display:grid;place-items:center;width:100%;height:30vh;
+ font-size:30px;box-sizing:border-box}</style>
+<a href="/plik" id="dl">Pobierz plik</a>
+<select id="s" onchange="log('wybrano',{value:s.value})"><option>Jeden<option>Dwa<option>Trzy</select>
+<input id="i" placeholder="Wpisz coś" oninput="log('wpisano',{value:i.value})">
+<script>const log=(name,data={})=>fetch('/log',{method:'POST',body:JSON.stringify({name,...data})});log('druga')</script></html>"""
+
+VIDEO = """<!doctype html><html lang="pl"><meta charset="utf-8"><title>Film</title>
+<style>body{margin:0;background:#224}div{height:100vh;display:grid;place-items:center;color:#fff;font-size:40px}</style>
+<div id="v">Pełny ekran</div>
+<script>const log=(name,data={})=>fetch('/log',{method:'POST',body:JSON.stringify({name,...data})});
+v.onclick=()=>v.requestFullscreen().catch(e=>log('blad',{e:String(e)}));
+document.onfullscreenchange=()=>log(document.fullscreenElement?'pelny':'zwykly');
+addEventListener('keydown',e=>log('klawisz',{key:e.key}));log('film')</script></html>"""
+
+NEW_TAB = """<!doctype html><meta charset="utf-8"><title>Duży plik</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<a href="/duzy" target="_blank" style="display:grid;place-items:center;height:90vh;font-size:40px">Pobierz duży</a>
+<script>fetch('/log',{method:'POST',body:JSON.stringify({name:'nowa-karta'})})</script>"""
+
+LINKS = """<!doctype html><html lang="pl"><meta charset="utf-8"><title>Okna</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}a,div{display:grid;place-items:center;height:44vh;font-size:36px;background:#def}</style>
+<div onclick="const w=open('');setTimeout(()=>w.location='/druga',300)">Nowe okno</div>
+<a href="/dokument.pdf">Dokument PDF</a>
+<script>fetch('/log',{method:'POST',body:JSON.stringify({name:'okna'})})</script></html>"""
+
+PDF = b"""%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 44>>stream
+BT /F1 24 Tf 40 100 Td (Dokument testowy) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+%%EOF"""
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    events = []
+
+    def do_GET(self):
+        pages = {"/": PAGE, "/druga": SECOND, "/film": VIDEO, "/nowa-karta": NEW_TAB, "/okna": LINKS}
+        files = {"/plik": ("../raport testowy.zip", 300_000), "/duzy": ("duzy.zip", 20_000_000)}
+        if self.path in files:
+            name, size = files[self.path]
+            body = b"x" * size
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        elif self.path == "/dokument.pdf":
+            body = PDF
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", 'attachment; filename="dokument.pdf"')
+        elif self.path in pages:
+            body = pages[self.path].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+        else:
+            return self.send_error(404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        self.events.append(json.loads(self.rfile.read(length)))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
+
+
+def adb(*args, check=True, binary=False):
+    for _ in range(5):
+        result = subprocess.run(["adb", *args], capture_output=True, timeout=180)
+        # Emulator potrafi na chwilę zerwać połączenie zaraz po starcie systemu.
+        if not re.search(rb"device offline|device .* not found|no devices", result.stderr):
+            break
+        time.sleep(5)
+    if check and result.returncode:
+        raise RuntimeError(f"adb {' '.join(args)}: {result.stderr.decode()} {result.stdout.decode()}")
+    return result.stdout if binary else result.stdout.decode(errors="replace")
+
+
+def shell(command, check=True):
+    return adb("shell", command, check=check)
+
+
+def key(*names, pause=0.35):
+    for name in names:
+        shell(f"input keyevent KEYCODE_{name}")
+        time.sleep(pause)
+
+
+def hold(name, seconds):
+    """Przytrzymuje klawisz pilota."""
+    shell(f"input keyevent --duration {int(seconds * 1000)} KEYCODE_{name}")
+    time.sleep(0.4)
+
+
+def shot(name):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    (SHOTS / f"{MODE}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def nodes():
+    for _ in range(5):
+        shell("uiautomator dump /sdcard/ui.xml", check=False)
+        text = shell("cat /sdcard/ui.xml", check=False)
+        if text.startswith("<?xml"):
+            return list(ElementTree.fromstring(text).iter("node"))
+        time.sleep(1)
+    raise RuntimeError("Nie można odczytać ekranu")
+
+
+def label(node):
+    return node.get("text") or node.get("content-desc") or ""
+
+
+def on_screen(text):
+    return [n for n in nodes() if text in label(n)]
+
+
+def wait(what, condition, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        value = condition()
+        if value:
+            return value
+        time.sleep(0.5)
+    raise AssertionError(f"Nie doczekałem się: {what}. Zdarzenia: {Site.events[-6:]}")
+
+
+def wait_event(name, timeout=30, **expected):
+    def find():
+        for event in Site.events:
+            if event["name"] == name and all(event.get(k) == v for k, v in expected.items()):
+                return event
+        return None
+    return wait(f"zdarzenie {name} {expected}", find, timeout)
+
+
+def wait_text(text, timeout=30):
+    return wait(f"napis „{text}”", lambda: on_screen(text), timeout)
+
+
+def focused_text():
+    """Napisy z elementu podświetlonego pilotem."""
+    for node in nodes():
+        if node.get("focused") == "true":
+            return " ".join(filter(None, (label(child) for child in node.iter("node"))))
+    return ""
+
+
+def focus_on(text, direction="DPAD_DOWN", limit=25):
+    for _ in range(limit):
+        if text in focused_text():
+            return
+        key(direction, pause=0.15)
+    raise AssertionError(f"Pilotem nie da się dojść do „{text}”, podświetlone: „{focused_text()}”")
+
+
+def tap(text):
+    node = wait_text(text)[0]
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(0.8)
+
+
+def type_text(text):
+    """Pisze jak człowiek: dopiero gdy pojawi się klawiatura i litera po literze."""
+    wait("klawiatura na ekranie", lambda: re.search(r"mInputShown=true|mIsInputViewShown=true",
+                                                    shell("dumpsys input_method", check=False)))
+    time.sleep(1)
+    # Świeżo włączona klawiatura odpowiada na emulatorze tak wolno, że system wysyła literę drugi raz.
+    # Rozgrzewka: dwie litery, chwila przerwy i wyczyszczenie pola.
+    shell("input text a")
+    shell("input text a")
+    time.sleep(6)
+    shell("input keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+    key("DEL")
+    for char in text:
+        shell(f"input text '{char}'")
+    wait_text(text, 10)
+
+
+def open_url(url):
+    Site.events.clear()
+    shell(f"am start -W -a android.intent.action.VIEW -d '{url}' -n {PACKAGE}/.MainActivity")
+
+
+def open_page():
+    open_url(f"{SITE}/")
+    wait_event("otwarta")
+    time.sleep(1)
+
+
+def launch():
+    category = "LEANBACK_LAUNCHER" if MODE == "tv" else "LAUNCHER"
+    shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.{category} -n {PACKAGE}/.MainActivity")
+
+
+# Telewizor: tylko klawisze pilota
+
+def tv_home():
+    launch()
+    wait_text("Szukaj lub wpisz adres", 60)
+    wait_text("YouTube")
+    assert "Szukaj" in focused_text(), f"Na starcie podświetlone: {focused_text()!r}"
+    shot("1-start")
+    focus_on("GitHub")
+    shot("2-kafelek")
+
+
+def tv_type_address():
+    key("DPAD_UP", "DPAD_UP", "DPAD_UP")
+    focus_on("Szukaj lub wpisz adres", "DPAD_DOWN", 4)
+    key("DPAD_CENTER", pause=1.5)
+    type_text(f"localhost:{PORT}/")
+    shot("3-adres")
+    Site.events.clear()
+    key("ENTER")
+    page = wait_event("otwarta", 180)
+    assert 1200 <= page["width"] <= 1360, f"Strona na TV ma szerokość {page['width']}"
+    assert "Android" not in page["ua"], page["ua"]
+    time.sleep(1)
+    shot("4-strona-i-kursor")
+
+
+def tv_cursor():
+    key("DPAD_CENTER")
+    wait_event("klik")
+    hold("DPAD_LEFT", 1.6)
+    wait_event("najechanie")
+    hold("DPAD_DOWN", 2.5)
+    # Na wolnym emulatorze strona zgłasza też położenie w połowie ruchu, więc liczy się największe.
+    wait("przewinięcie strony krawędzią", lambda: any(e["name"] == "scroll" and e["y"] > 200 for e in Site.events))
+    shot("5-przewiniete")
+    Site.events.clear()
+    hold("DPAD_UP", 4)
+    wait("powrót na górę strony", lambda: any(e["name"] == "scroll" and e["y"] == 0 for e in Site.events))
+
+
+def tv_link_menu():
+    open_page()
+    hold("DPAD_UP", 2.5)  # Kursor na samą górę, czyli na link.
+    hold("DPAD_CENTER", 1.3)
+    wait_text("Otwórz link w nowej karcie")
+    shot("6-menu-linku")
+    Site.events.clear()
+    key("DPAD_CENTER")
+    wait_event("druga")
+    key("BACK", pause=1.5)
+    assert not on_screen("Otwórz link"), "Menu nie zniknęło"
+
+
+def tv_menu():
+    open_page()
+    hold("DPAD_RIGHT", 2)
+    hold("DPAD_DOWN", 0.8)
+    hold("DPAD_CENTER", 1.3)
+    wait_text("Dodaj do ulubionych")
+    assert "Szukaj" in focused_text(), f"W menu podświetlone: {focused_text()!r}"
+    shot("7-menu")
+    Site.events.clear()
+    before = 1280
+    focus_on("+")
+    key("DPAD_CENTER")
+    zoomed = wait_event("rozmiar")
+    assert zoomed["width"] < before, f"Powiększenie nie działa: {zoomed}"
+    focus_on("−", "DPAD_LEFT", 2)
+    key("DPAD_CENTER")
+    focus_on("Ustawienia")
+    key("DPAD_CENTER")
+    wait_text("Blokada reklam")
+    shot("8-ustawienia")
+    key("BACK")
+
+
+def tv_fullscreen():
+    open_url(f"{SITE}/film")
+    wait_event("film")
+    time.sleep(1)
+    key("DPAD_CENTER")
+    wait_event("pelny")
+    time.sleep(1)
+    key("DPAD_RIGHT")
+    wait_event("klawisz", key="ArrowRight")
+    shot("9-pelny-ekran")
+    key("BACK")
+    wait_event("zwykly")
+
+
+def tv_restore():
+    open_url(f"{SITE}/druga")
+    wait_event("druga")
+    time.sleep(2)
+    key("HOME", pause=2)
+    shell(f"am force-stop {PACKAGE}")
+    Site.events.clear()
+    launch()
+    wait_event("druga", 60)
+
+
+# Telefon: dotyk
+
+def phone_home():
+    launch()
+    wait_text("Szukaj lub wpisz adres", 60)
+    wait_text("YouTube")
+    shot("1-start")
+
+
+def phone_type_address():
+    tap("Szukaj lub wpisz adres")
+    time.sleep(1)
+    type_text(f"localhost:{PORT}/")
+    shot("2-adres")
+    Site.events.clear()
+    key("ENTER")
+    page = wait_event("otwarta", 180)
+    assert "Android" in page["ua"] and page["width"] < 600, page
+    time.sleep(1)
+    shot("3-strona")
+    tap_center()
+    wait_event("klik")
+
+
+def tap_center(fraction=0.5):
+    width, height = map(int, re.findall(r"\d+", shell("wm size"))[-2:])
+    shell(f"input tap {width // 2} {int(height * fraction)}")
+    time.sleep(0.8)
+
+
+def phone_download():
+    open_url(f"{SITE}/druga")
+    wait_event("druga")
+    time.sleep(1)
+    tap_center(0.22)
+    wait_text("Pobrać plik?")
+    assert on_screen("raport testowy.zip"), "Zła nazwa pliku"
+    shot("4-pobieranie")
+    tap("Pobierz")
+    wait_text("Pobrano")
+    tap("Zamknij")
+    files = shell("ls -l /sdcard/Download")
+    assert "300000" in files and "raport testowy.zip" in files, files
+
+
+def phone_download_in_new_tab():
+    """Karta otwarta tylko dla pliku zamyka się sama i nie może przerwać pobierania."""
+    open_url(f"{SITE}/nowa-karta")
+    wait_event("nowa-karta")
+    time.sleep(1)
+    tap_center()
+    wait_text("Pobrać plik?")
+    tap("Pobierz")
+    wait_text("Pobrano", 60)
+    tap("Zamknij")
+    assert on_screen("Pobierz duży"), "Po pobraniu nie wróciła strona z linkiem"
+    files = shell("ls -l /sdcard/Download")
+    assert "20000000" in files, files
+
+
+def phone_popup():
+    """Okno otwierane bez adresu, który strona podaje dopiero po chwili (np. logowanie przez Google)."""
+    open_url(f"{SITE}/okna")
+    wait_event("okna")
+    time.sleep(1)
+    tap_center(0.3)
+    wait_event("druga")
+
+
+def phone_pdf():
+    open_url(f"{SITE}/okna")
+    wait_event("okna")
+    time.sleep(1)
+    tap_center(0.75)
+    time.sleep(8)
+    shot("4-pdf")
+    tap("Menu")
+    tap("Zapisz PDF")
+    wait_text("Pobrano")
+    tap("Zamknij")
+    files = shell("ls -l /sdcard/Download")
+    assert "dokument.pdf" in files, files
+
+
+def phone_select():
+    open_url(f"{SITE}/druga")
+    wait_event("druga")
+    time.sleep(1)
+    tap_center(0.5)
+    wait_text("Trzy")
+    shot("5-lista")
+    tap("Trzy")
+    wait_event("wybrano", value="Trzy")
+
+
+def phone_menu_and_private():
+    tap("Menu")
+    wait_text("Nowa karta prywatna")
+    shot("6-menu")
+    tap("Nowa karta prywatna")
+    wait_text("Karta prywatna")
+    shot("7-prywatna")
+    tap("Menu")
+    tap("Historia")
+    wait_text("Druga strona")
+    shot("8-historia")
+    key("BACK")
+
+
+STEPS = {
+    "tv": [tv_home, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore],
+    "phone": [phone_home, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf, phone_select, phone_menu_and_private],
+}
+
+
+def main():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb("wait-for-device")
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+    shell("settings put secure show_ime_with_hard_keyboard 1", check=False)
+    # Powolny emulator zasłania ekran oknami o zawieszeniu innych aplikacji. Zawieszenie naszej wykryje dziennik.
+    shell("settings put global hide_error_dialogs 1", check=False)
+    shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
+    adb("uninstall", PACKAGE, check=False)
+    adb("install", "-r", APK)
+    adb("logcat", "-c", check=False)
+
+    failed = []
+    for step in STEPS[MODE]:
+        try:
+            step()
+            print(f"OK    {step.__name__}", flush=True)
+        except Exception as error:
+            failed.append(step.__name__)
+            print(f"BŁĄD  {step.__name__}: {error}", flush=True)
+            traceback.print_exc()
+            shot(f"blad-{step.__name__}")
+
+    log = adb("logcat", "-d", check=False)
+    (SHOTS / f"{MODE}-logcat.txt").write_text(log)
+    crashes = re.findall(r"FATAL EXCEPTION.*(?:\n.*){0,15}", log)
+    if any(PACKAGE in crash for crash in crashes):
+        failed.append("awaria")
+        print("\n".join(crashes))
+    hangs = re.findall(rf"ANR in {re.escape(PACKAGE)}.*(?:\n.*){{0,6}}", log)
+    if hangs:
+        failed.append("zawieszenie")
+        print("BŁĄD  zawieszenie aplikacji\n" + "\n".join(hangs))
+    sys.exit(1 if failed else 0)
+
+
+main()

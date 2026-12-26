@@ -1,0 +1,131 @@
+name: Android
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths: ["android/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  check:
+    name: Testy jednostkowe i lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: ./gradlew :app:testDebugUnitTest :app:lintRelease
+
+  build-emulator:
+    name: APK do emulatora
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      # Ta sama wersja wydaniowa co na telewizor, tylko dla procesora emulatora.
+      - run: ./gradlew :app:assembleRelease -Pkx.abis=x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-emulator
+          path: android/app/build/outputs/apk/release/app-release.apk
+          compression-level: 0
+          retention-days: 3
+
+  e2e:
+    name: Emulator (${{ matrix.mode }})
+    needs: build-emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: tv, image: "system-images;android-36;google-tv;x86_64", device: tv_1080p }
+          - { mode: phone, image: "system-images;android-36;google_apis;x86_64", device: pixel_7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk-emulator, path: android/apk }
+      - name: Włącz przyspieszenie emulatora
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Uruchom emulator
+        env:
+          # Bez tego avdmanager i emulator szukają urządzenia w różnych folderach.
+          ANDROID_AVD_HOME: ${{ github.workspace }}/.avd
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # Obraz telewizora ma 8 GB, a na maszynie GitHuba są zbędne tu narzędzia, które zajmują miejsce.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup "$ANDROID_HOME/ndk"
+          (yes || true) | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install emulator platform-tools "${{ matrix.image }}" > /dev/null
+          echo no | avdmanager create avd -n kx -k "${{ matrix.image }}" -d ${{ matrix.device }}
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/kx.avd/config.ini"
+          echo 'disk.dataPartition.size=4G' >> "$ANDROID_AVD_HOME/kx.avd/config.ini"
+          df -h "$ANDROID_AVD_HOME"
+          # Tworzy klucz adb. Emulator czyta go przy starcie i bez niego nie wpuściłby testu.
+          adb start-server
+          nohup emulator -avd kx -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            -memory 4096 -cores 4 > emulator.log 2>&1 &
+          sleep 5
+          pgrep -f 'qemu-system|emulator' > /dev/null || { cat emulator.log; exit 1; }
+          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 3; done'
+          # Tuż po starcie systemu połączenie bywa zrywane, a aplikacje systemowe zajmują cały procesor.
+          sleep 45
+          adb wait-for-device shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0'
+      - name: Przejdź całą aplikację
+        run: python3 e2e/run.py ${{ matrix.mode }} apk/app-release.apk screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zrzuty-${{ matrix.mode }}
+          path: |
+            android/screenshots
+            android/emulator.log
+          retention-days: 14
+
+  release:
+    name: Wydanie
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Zbuduj i podpisz
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KX_KEYSTORE_BASE64 }}
+          KX_KEYSTORE_PASSWORD: ${{ secrets.KX_KEYSTORE_PASSWORD }}
+        run: |
+          # Wydanie z innym kluczem nie dałoby się zainstalować jako aktualizacja, więc bez klucza przerywamy.
+          test -n "$KEYSTORE_BASE64" || { echo "Brak sekretu KX_KEYSTORE_BASE64"; exit 1; }
+          export KX_KEYSTORE_FILE="$RUNNER_TEMP/kx.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KX_KEYSTORE_FILE"
+          ./gradlew :app:assembleRelease -Pkx.updateRepo="$GITHUB_REPOSITORY"
+          cp app/build/outputs/apk/release/app-release.apk BrowserKX.apk
+      - name: Opublikuj
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" BrowserKX.apk --title "Browser KX $GITHUB_REF_NAME" --generate-notes

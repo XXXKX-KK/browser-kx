@@ -1,0 +1,14 @@
+# Android / Gradle
+.gradle/
+build/
+local.properties
+.kotlin/
+*.apk
+*.aab
+.idea/
+*.iml
+
+# Klucz podpisu nigdy nie trafia do repozytorium
+*.jks
+*.keystore
+keystore.properties
