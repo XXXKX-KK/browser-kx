@@ -20,8 +20,8 @@ import kotlin.math.sin
  * na gładkim tle nie byłoby widać, że szkło cokolwiek wygina.
  */
 @Composable
-fun Wallpaper(isPrivate: Boolean, modifier: Modifier = Modifier) {
-    val colors = if (isPrivate) PrivateColors else Colors
+fun Wallpaper(isPrivate: Boolean, isTor: Boolean, modifier: Modifier = Modifier) {
+    val colors = if (isTor) TorColors else if (isPrivate) PrivateColors else Colors
     Spacer(
         // Obraz jest nieruchomy, więc karta graficzna rysuje go raz i potem tylko przekleja.
         modifier.glassSource(depth = 0).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
@@ -89,6 +89,13 @@ private val Colors = WallpaperColors(
     lights = listOf(Color(0x6B7C3AED), Color(0x3DA21CAF), Color(0x574F46E5)),
     silk = listOf(Color(0xFF8B5CF6), Color(0xFFA855F7), Color(0xFF6D5BFF), Color(0xFFC04BD6)),
     shine = Color(0xFFE9DDFF),
+)
+
+/** Zieleń przebija przez fiolet: to wciąż ta sama przeglądarka, ale z Torem. */
+private val TorColors = WallpaperColors(
+    lights = listOf(Color(0x5C0E9F6E), Color(0x47066F5B), Color(0x4D4F46E5)),
+    silk = listOf(Color(0xFF10B981), Color(0xFF0D9488), Color(0xFF7C5CF6), Color(0xFF34D399)),
+    shine = Color(0xFFD1FAE5),
 )
 
 /** Karta prywatna jest szara, żeby nie pomylić jej ze zwykłą. */

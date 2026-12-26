@@ -47,6 +47,8 @@ PAGE = """<!doctype html><html lang="pl"><meta charset="utf-8">
  new PerformanceObserver(()=>log('otwarta',{width:innerWidth,dpr:devicePixelRatio,ua:navigator.userAgent}))
   .observe({type:'paint',buffered:true});
  addEventListener('resize',()=>log('rozmiar',{width:innerWidth,dpr:devicePixelRatio}));
+ // Niezależnie od zdarzenia, żeby było wiadomo, czy zawiodło powiększanie, czy tylko powiadomienie o nim.
+ let w=innerWidth;setInterval(()=>{if(innerWidth!==w)log('szerokosc',{width:w=innerWidth})},500);
 </script></html>"""
 
 SECOND = """<!doctype html><html lang="pl"><meta charset="utf-8"><title>Druga strona</title>
@@ -101,10 +103,13 @@ def green_png(size):
 
 class Site(http.server.BaseHTTPRequestHandler):
     events = []
+    # Adresy wszystkich otwartych stron i plików. W trybie Tor nie może tu trafić nic.
+    requests = []
     # Wersja, którą serwer podaje jako ostatnie wydanie przeglądarki.
     release = "v0.0.1"
 
     def do_GET(self):
+        self.requests.append(self.path)
         pages = {"/": PAGE, "/druga": SECOND, "/film": VIDEO, "/nowa-karta": NEW_TAB, "/okna": LINKS}
         files = {"/plik": ("../raport testowy.zip", 300_000), "/duzy": ("duzy.zip", 20_000_000)}
         if self.path in files:
@@ -293,6 +298,11 @@ def type_text(text):
     wait_text(text, 10)
 
 
+def tap_exactly(text):
+    """„Włącz” to też początek „Włączyć Tora?”."""
+    tap_node(wait(f"przycisk „{text}”", lambda: [n for n in nodes() if label(n) == text])[0])
+
+
 def open_url(url):
     Site.events.clear()
     shell(f"am start -W -a android.intent.action.VIEW -d '{url}' -n {PACKAGE}/.MainActivity")
@@ -307,6 +317,48 @@ def open_page():
 def launch():
     category = "LEANBACK_LAUNCHER" if MODE == "tv" else "LAUNCHER"
     shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.{category} -n {PACKAGE}/.MainActivity")
+
+
+def wait_title(text, timeout):
+    """Tytuł strony widać w menu."""
+    def is_shown():
+        key("MENU", pause=1) if MODE == "tv" else tap("Menu")
+        found = on_screen(text)
+        key("BACK", pause=1)
+        return found
+    return wait(f"strona „{text}”", is_shown, timeout)
+
+
+def open_through_tor(url, title):
+    """Połączenie przez Tora czasem się nie udaje i człowiek też kliknąłby drugi raz."""
+    for attempt in range(1, 4):
+        open_url(url)
+        try:
+            return wait_title(title, 75)
+        except AssertionError:
+            print(f"      próba {attempt}: {url} się nie wczytała", flush=True)
+            shot(f"tor-proba-{attempt}")
+    raise AssertionError(f"Przez Tora nie da się otworzyć {url}")
+
+
+class Eavesdropper:
+    """Zapisuje wszystko, co urządzenie wysyła do sieci i z niej odbiera, tak jak widzi to dostawca internetu."""
+    FILE = "/data/local/tmp/ruch.pcap"
+
+    def __enter__(self):
+        # Połączeń wewnątrz urządzenia (w tym z samym Torem) i sterowania testem dostawca nie widzi.
+        command = f"tcpdump -i any -s 0 -U -w {self.FILE} 'not net 127.0.0.0/8 and not host ::1 and not port 5555'"
+        self.process = subprocess.Popen(["adb", "shell", command], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        time.sleep(3)
+        if self.process.poll() is not None:
+            raise RuntimeError(f"Podsłuch nie działa: {self.process.stderr.read().decode()}")
+        return self
+
+    def __exit__(self, *_):
+        shell("pkill -INT tcpdump", check=False)
+        self.process.wait(20)
+        self.traffic = adb("exec-out", "cat", self.FILE, binary=True)
+        print(f"      podsłuchano {len(self.traffic) // 1024} kB", flush=True)
 
 
 def install_time():
@@ -490,6 +542,39 @@ def tv_restore():
     wait_event("druga", 60)
 
 
+def tv_tor():
+    """Tor pilotem. Strona ze zwykłej karty znika na ten czas i wraca sama."""
+    open_url(f"{SITE}/druga")
+    wait_event("druga")
+    time.sleep(1)
+    key("MENU", pause=1)
+    focus_on("Tor")
+    shot("10-tor-menu")
+    key("DPAD_CENTER", pause=1)
+    wait_text("Włączyć Tora?")
+    shot("10-tor-pytanie")
+    Site.requests.clear()
+    key("DPAD_CENTER", pause=1)
+    wait_text("Tor: Łączę")
+    assert not on_screen("Szukaj głosem"), "W trybie Tor widać mikrofon"
+    shot("10-tor-laczy")
+    wait_text("Tor działa", 240)
+    shot("10-tor-dziala")
+    focus_on("Szukaj lub wpisz adres", "DPAD_UP", 3)
+    key("DPAD_UP")
+    focus_on("Tor: Włączony", "DPAD_LEFT", 3)
+    open_through_tor("https://check.torproject.org/", "Congratulations")
+    shot("10-tor-strona")
+    assert not Site.requests, f"W trybie Tor coś otworzyło strony zwykłym łączem: {Site.requests}"
+    Site.events.clear()
+    key("MENU", pause=1)
+    focus_on("Tor")
+    key("DPAD_CENTER", pause=1)
+    wait_text("Wyłączyć Tora?")
+    key("DPAD_CENTER", pause=1)
+    wait_event("druga", 60)
+
+
 def tv_quick_back():
     """Wstecz naciśnięte, zanim silnik narysuje pierwszą stronę. Na czysto, bo potem ma już gotowe programy graficzne."""
     for attempt in range(1, 4):
@@ -542,7 +627,16 @@ def phone_voice():
     # Dokładnie ten napis: tytuł okna też zaczyna się od „Włącz”.
     tap_node(next(n for n in nodes() if label(n) == "Włącz"))
     allow = "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
-    tap_node(wait("systemowe pytanie o mikrofon", lambda: [n for n in nodes() if n.get("resource-id") == allow])[0])
+    question = lambda: [n for n in nodes() if n.get("resource-id") == allow]
+    wait("systemowe pytanie o mikrofon", question)
+
+    def answered():
+        # System pomija dotknięcie, gdy okno dopiero się pojawia, dlatego próbujemy, aż zniknie.
+        for button in question():
+            tap_node(button)
+        return not question()
+
+    wait("zamknięte pytanie o mikrofon", answered)
     listen_and_cancel()
     tap("Szukaj głosem")
     wait_event("druga", 180)
@@ -680,8 +774,68 @@ def phone_menu_and_private():
     key("BACK")
 
 
+def phone_tor():
+    """Przed połączeniem, w trakcie i po zamknięciu aplikacji przez system nic nie idzie zwykłym łączem."""
+    onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+
+    # Najpierw dowód, że podsłuch w ogóle by coś zauważył.
+    with Eavesdropper() as ordinary:
+        open_url("http://wyciek-zwykly.example.com/")
+        time.sleep(8)
+    assert b"wyciek-zwykly" in ordinary.traffic, "Podsłuch nie widzi zwykłego połączenia, więc niczego by nie dowiódł"
+
+    launch()
+    tap("Strona startowa")
+    tap("Tor: Wyłączony")
+    wait_text("Włączyć Tora?")
+    shot("11-tor-pytanie")
+    with Eavesdropper() as tor:
+        Site.requests.clear()
+        tap_exactly("Włącz")
+        open_url(f"{SITE}/druga")
+        wait_text("Potem otworzę localhost")
+        assert not on_screen("Szukaj głosem"), "W trybie Tor widać mikrofon"
+        shot("11-tor-laczy")
+        # Adres tego urządzenia też idzie do Tora, a on takich nie otwiera.
+        wait_title("Nie udało się połączyć przez Tora", 300)
+        shot("11-tor-blad")
+        open_through_tor("https://check.torproject.org/", "Congratulations")
+        shot("11-tor-strona")
+        open_through_tor(f"http://{onion}/", "Tor Project")
+        shot("11-tor-onion")
+        open_url("http://wyciek-tor.example.com/")
+        time.sleep(10)
+
+        shell(f"am force-stop {PACKAGE}")
+        launch()
+        wait("Tor włączony po ponownym uruchomieniu", lambda: on_screen("Tor: Łączę") or on_screen("Tor: Włączony"), 60)
+        open_url(f"{SITE}/druga")
+        wait_title("Nie udało się połączyć przez Tora", 300)
+    assert not Site.requests, f"W trybie Tor coś otworzyło strony zwykłym łączem: {Site.requests}"
+    for name in ("wyciek-tor", "torproject", onion.removesuffix(".onion")):
+        assert name.encode() not in tor.traffic, f"Dostawca internetu widzi „{name}”"
+
+    tap("Menu")
+    tap_exactly("Tor")
+    wait_text("Wyłączyć Tora?")
+    tap_exactly("Wyłącz")
+    wait_text("Tor: Wyłączony", 60)
+    shot("11-tor-wylaczony")
+    open_page()
+    adb("unroot", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+
+
 def phone_site_icon():
     launch()
+    if not on_screen("Dodaj"):
+        tap("Strona startowa")
     tap("Dodaj")
     wait_text("Dodaj stronę")
     type_text(f"localhost:{PORT}")
@@ -714,11 +868,11 @@ def phone_update():
 
 STEPS = {
     "tv": [tv_home, tv_voice, tv_type_address, tv_cursor, tv_link_menu, tv_menu, tv_fullscreen, tv_restore,
-           tv_quick_back, tv_update],
+           tv_tor, tv_quick_back, tv_update],
     "phone": [
         phone_home, phone_voice, phone_type_address, phone_download, phone_download_in_new_tab, phone_popup, phone_pdf,
-        phone_select, phone_sheet_gesture, phone_menu_and_private, phone_site_icon,
-        phone_update,
+        phone_select, phone_sheet_gesture, phone_menu_and_private, phone_tor,
+        phone_site_icon, phone_update,
     ],
 }
 

@@ -7,13 +7,13 @@ import pl.kx.browser.data.UrlInput
 
 /** Strona pokazywana, gdy adresu nie da się otworzyć. */
 object ErrorPage {
-    fun dataUri(url: String, error: WebRequestError): String {
-        val html = html(url, error).toByteArray()
+    fun dataUri(url: String, error: WebRequestError, isTor: Boolean): String {
+        val html = html(url, error, isTor).toByteArray()
         return "data:text/html;charset=utf-8;base64," + Base64.encodeToString(html, Base64.NO_WRAP)
     }
 
-    private fun html(url: String, error: WebRequestError): String {
-        val (title, advice) = describe(error)
+    private fun html(url: String, error: WebRequestError, isTor: Boolean): String {
+        val (title, advice) = describe(error, isTor)
         val host = UrlInput.displayHost(url).htmlEncode()
         val retry = if (error.category != WebRequestError.ERROR_CATEGORY_SAFEBROWSING && url.startsWith("http")) {
             "<a href=\"${url.htmlEncode()}\">Spróbuj ponownie</a>"
@@ -34,7 +34,12 @@ object ErrorPage {
         """.trimIndent()
     }
 
-    private fun describe(error: WebRequestError): Pair<String, String> = when (error.code) {
+    private fun describe(error: WebRequestError, isTor: Boolean): Pair<String, String> = when (error.code) {
+        // Tor zgłasza tak wszystko, czego nie udało mu się otworzyć, więc dokładniejszy powód byłby zgadywaniem.
+        in CONNECTION_ERRORS if isTor ->
+            "Nie udało się połączyć przez Tora" to
+                "Strona może nie działać albo blokować Tora, mogło też zerwać się połączenie z siecią Tor. " +
+                "Zwykłym łączem nie próbuję, żeby nie zdradzić Twojego adresu."
         WebRequestError.ERROR_OFFLINE ->
             "Brak internetu" to "Sprawdź Wi-Fi lub kabel i spróbuj ponownie."
         WebRequestError.ERROR_UNKNOWN_HOST ->
@@ -57,4 +62,10 @@ object ErrorPage {
             "Nie udało się otworzyć strony" to "Spróbuj ponownie albo wpisz inny adres."
         }
     }
+
+    private val CONNECTION_ERRORS = setOf(
+        WebRequestError.ERROR_OFFLINE, WebRequestError.ERROR_UNKNOWN_HOST, WebRequestError.ERROR_NET_TIMEOUT,
+        WebRequestError.ERROR_CONNECTION_REFUSED, WebRequestError.ERROR_NET_RESET, WebRequestError.ERROR_NET_INTERRUPT,
+        WebRequestError.ERROR_PROXY_CONNECTION_REFUSED, WebRequestError.ERROR_UNKNOWN_PROXY_HOST,
+    )
 }

@@ -42,7 +42,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextRange
@@ -142,7 +141,9 @@ fun MenuPanel(browser: Browser, element: PageElement?, onClose: () -> Unit) {
             }
             item { KxRow("Karty", { browser.panel = Panel.Tabs }, value = "${browser.tabs.size}", icon = drawable(R.drawable.ic_tabs)) }
             item { KxRow("Nowa karta", { browser.newTab() }, icon = Icons.Default.Add) }
-            item { KxRow("Nowa karta prywatna", { browser.newTab(isPrivate = true) }, icon = Icons.Default.Lock) }
+            // Karty Tora i tak są prywatne.
+            if (!tab.isTor) item { KxRow("Nowa karta prywatna", { browser.newTab(isPrivate = true) }, icon = Icons.Default.Lock) }
+            if (browser.hasTor) item { KxRow("Tor", { browser.toggleTor() }, value = browser.tor.state.label, icon = torIcon()) }
             if (isPage) {
                 item { ZoomRow(browser) }
                 item {
@@ -185,7 +186,7 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
     val field = rememberTextFieldState(start, TextRange(0, start.length))
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
     val query = field.text.toString().trim()
-    val hasMic = browser.voice.isAvailable
+    val hasMic = browser.hasMic
 
     LaunchedEffect(query) {
         val phrase = if (query == start) "" else query
@@ -223,8 +224,8 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
             if (query.isNotEmpty() && query != start) {
                 item {
                     KxRow(
-                        query, { browser.open(browser.settings.searchEngine.urlFor(query)) },
-                        subtitle = "Szukaj w ${browser.settings.searchEngine.label}", icon = Icons.Default.Search,
+                        query, { browser.open(browser.searchEngine.urlFor(query)) },
+                        subtitle = "Szukaj w ${browser.searchEngine.label}", icon = Icons.Default.Search,
                     )
                 }
             }
@@ -241,7 +242,7 @@ fun AddressPanel(browser: Browser, onClose: () -> Unit) {
 fun TabsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Karty", browser.isTv, onClose) { initialFocus ->
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         KxButton("Nowa karta", { browser.newTab() }, isPrimary = true)
-        KxButton("Prywatna", { browser.newTab(isPrivate = true) })
+        if (!browser.current.isTor) KxButton("Prywatna", { browser.newTab(isPrivate = true) })
     }
     LazyColumn(verticalArrangement = ListSpacing) {
         items(browser.tabs, key = { it.id }) { tab ->
@@ -251,7 +252,7 @@ fun TabsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Karty", browser.
                     tab.displayTitle, { browser.select(tab) },
                     (if (isCurrent) initialFocus else Modifier).weight(1f),
                     subtitle = tab.url, isSelected = isCurrent,
-                    icon = if (tab.isPrivate) Icons.Default.Lock else null,
+                    icon = if (tab.isTor) torIcon() else if (tab.isPrivate) Icons.Default.Lock else null,
                 )
                 KxIconButton(Icons.Default.Close, "Zamknij kartę ${tab.displayTitle}", { browser.closeTab(tab) })
             }
@@ -345,7 +346,6 @@ fun DownloadsPanel(browser: Browser, onClose: () -> Unit) {
 @Composable
 fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia", browser.isTv, onClose) { initialFocus ->
     val settings = browser.settings
-    val context = LocalContext.current
     LazyColumn(verticalArrangement = ListSpacing) {
         if (browser.updater.isEnabled) item { UpdateRow(browser, initialFocus) }
         item {
@@ -415,8 +415,7 @@ fun SettingsPanel(browser: Browser, onClose: () -> Unit) = KxPanel("Ustawienia",
         item {
             KxRow(
                 "Browser KX ${BuildConfig.VERSION_NAME}", { browser.open("https://www.mozilla.org/MPL/2.0/") },
-                subtitle = "Silnik: Mozilla GeckoView ${org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION}, licencja MPL 2.0. " +
-                    "Pakiet: ${context.packageName}",
+                subtitle = "Silnik: Mozilla GeckoView ${org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION}, licencja MPL 2.0. Tor: The Tor Project, licencja BSD.",
             )
         }
     }

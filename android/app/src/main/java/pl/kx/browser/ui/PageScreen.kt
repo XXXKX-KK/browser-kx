@@ -66,7 +66,7 @@ fun PageScreen(browser: Browser, remote: RemoteControl) {
     val tab = browser.current
     val isTv = browser.isTv
     val isFullscreen = tab.isFullscreen
-    val isPageVisible = !tab.showsHome
+    val isPageVisible = !tab.showsHome && !browser.isWaitingForTor(tab)
 
     val isCovered = isPageVisible && LocalGlass.current.isOn && (browser.panel != null || browser.prompts.isNotEmpty())
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -150,7 +150,9 @@ private fun AddressBar(browser: Browser, tab: Tab) = Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (tab.isSecure) Icon(Icons.Default.Lock, "Połączenie szyfrowane", Modifier.size(16.dp), Kx.TextMuted)
+            if (tab.isTor) Icon(torIcon(), "Przez Tora", Modifier.size(18.dp), Kx.Tor)
+            // Połączenie ze stroną .onion szyfruje sam Tor.
+            if (tab.isSecure || UrlInput.isOnion(tab.url)) Icon(Icons.Default.Lock, "Połączenie szyfrowane", Modifier.size(16.dp), Kx.TextMuted)
             else if (!tab.isLoading) {
                 Icon(Icons.Default.Warning, "Połączenie bez szyfrowania", Modifier.size(16.dp), Kx.Danger)
             }

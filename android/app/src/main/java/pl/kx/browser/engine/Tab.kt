@@ -8,8 +8,16 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.MediaSession
 import pl.kx.browser.data.UrlInput
 
-/** Jedna karta. Sesja silnika powstaje dopiero wtedy, gdy karta jest naprawdę potrzebna. */
-class Tab(val id: Long, val isPrivate: Boolean, val parentId: Long? = null) {
+/**
+ * Jedna karta. Sesja silnika powstaje dopiero wtedy, gdy karta jest naprawdę potrzebna.
+ * [torSession] mają karty Tora: inny po każdym włączeniu, żeby nic nie łączyło kolejnych sesji.
+ */
+class Tab(val id: Long, isPrivate: Boolean, val parentId: Long? = null, val torSession: String? = null) {
+    val isTor = torSession != null
+
+    /** Karta Tora też nie zostawia śladów na urządzeniu. */
+    val isPrivate = isPrivate || isTor
+
     var url by mutableStateOf("")
     var title by mutableStateOf("")
     var progress by mutableIntStateOf(0)

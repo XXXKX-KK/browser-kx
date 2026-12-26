@@ -16,6 +16,10 @@ object Kx {
     val PurpleLight = Color(0xFFBE9EFF)
     val Text = Color(0xFFF2EEFB)
     val TextMuted = Color(0xFFB9B1CC)
+
+    /** Zieleń trybu Tor: od razu widać, że to nie jest zwykła karta. */
+    val Tor = Color(0xFF6EE7B7)
+    val TorDeep = Color(0xFF0E9F6E)
     val Danger = Color(0xFFFF8A9B)
 
     /** Kolory kafelków; strona zawsze dostaje ten sam. */

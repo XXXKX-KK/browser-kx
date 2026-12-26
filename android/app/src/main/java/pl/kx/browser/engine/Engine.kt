@@ -29,7 +29,7 @@ class Engine(
     val runtime: GeckoRuntime = GeckoRuntime.create(
         context.applicationContext,
         GeckoRuntimeSettings.Builder()
-            .locales(arrayOf("pl-PL", "en-US"))
+            .locales(LOCALES)
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK)
             .contentBlocking(
                 ContentBlocking.Settings.Builder()
@@ -54,9 +54,11 @@ class Engine(
     val adBlock = AdBlock(runtime, settings)
     val http = GeckoWebExecutor(runtime)
 
-    fun newSession(isPrivate: Boolean) = GeckoSession(
+    /** [container]: karty z różnych pojemników nie widzą nawzajem swoich ciasteczek ani danych. */
+    fun newSession(isPrivate: Boolean, container: String?) = GeckoSession(
         GeckoSessionSettings.Builder()
             .usePrivateMode(isPrivate)
+            .contextId(container)
             .useTrackingProtection(true)
             .suspendMediaWhenInactive(true)
             .userAgentMode(userAgentMode())
@@ -124,9 +126,10 @@ class Engine(
     private fun insecurePolicy() =
         if (settings.httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE
 
-    private companion object {
-        const val TV_PAGE_WIDTH = 1280f
-        const val DISK_CACHE_KB = 64 * 1024
+    companion object {
+        val LOCALES = arrayOf("pl-PL", "en-US")
+        private const val TV_PAGE_WIDTH = 1280f
+        private const val DISK_CACHE_KB = 64 * 1024
     }
 }
 

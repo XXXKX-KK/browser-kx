@@ -25,8 +25,8 @@ android {
         applicationId = "pl.kx.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.3.0"
         val updateRepo = providers.gradleProperty("kx.updateRepo").get()
         val updateUrl = providers.gradleProperty("kx.updateUrl").orNull
             ?: if (updateRepo.isEmpty()) "" else "https://api.github.com/repos/$updateRepo/releases/latest"
@@ -96,10 +96,12 @@ dependencies {
     implementation(libs.compose.icons)
     implementation(libs.haze)
     implementation(libs.haze.blur)
+    implementation(libs.tor)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     debugImplementation(libs.compose.ui.test.manifest)
     robolectricSdk(libs.robolectric.sdk)
 }

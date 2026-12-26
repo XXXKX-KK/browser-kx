@@ -74,7 +74,7 @@ class SessionDelegates(private val browser: Browser, private val tab: Tab) :
         GeckoResult.fromValue(browser.openWindowFrom(tab, uri))
 
     override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> =
-        GeckoResult.fromValue(ErrorPage.dataUri(uri.orEmpty(), error))
+        GeckoResult.fromValue(ErrorPage.dataUri(uri.orEmpty(), error, tab.isTor))
 
     // Treść
 

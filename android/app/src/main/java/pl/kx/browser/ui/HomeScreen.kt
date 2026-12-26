@@ -61,6 +61,7 @@ import pl.kx.browser.data.Bookmark
 import pl.kx.browser.data.SiteLogo
 import pl.kx.browser.data.UrlInput
 import pl.kx.browser.engine.SiteIcon
+import pl.kx.browser.engine.TorState
 import pl.kx.browser.engine.UiPrompt
 
 /** Ekran startowy: szklany pasek wyszukiwania i ulubione strony. */
@@ -78,8 +79,10 @@ fun HomeScreen(browser: Browser) {
     ) {
         fullWidth { Header(browser) }
         fullWidth { SearchBar(browser) }
+        if (browser.hasTor && !isTv) fullWidth { TorSwitch(browser) }
+        if (browser.tor.state != TorState.Off) fullWidth { TorStatus(browser) }
         if (browser.updater.hasUpdate) fullWidth { UpdateRow(browser, isSelected = true) }
-        if (browser.current.isPrivate) {
+        if (browser.current.isPrivate && !browser.current.isTor) {
             fullWidth {
                 Text(
                     "Karta prywatna: historia, ciasteczka i wpisane dane znikną po jej zamknięciu. " +
@@ -90,8 +93,10 @@ fun HomeScreen(browser: Browser) {
             }
         }
         itemsIndexed(browser.library.bookmarks, key = { _, item -> item.id }) { _, bookmark ->
-            // Wbudowanego logo nie trzeba pobierać.
-            if (SiteLogo.of(bookmark.url) == null) LaunchedEffect(bookmark.url) { browser.siteIcons.load(bookmark.url) }
+            // Wbudowanego logo nie trzeba pobierać, a w trybie Tor nie łączymy się z niczym, czego nikt nie otworzył.
+            if (SiteLogo.of(bookmark.url) == null && browser.tor.state == TorState.Off) {
+                LaunchedEffect(bookmark.url) { browser.siteIcons.load(bookmark.url) }
+            }
             BookmarkTile(
                 bookmark, browser.siteIcons[bookmark.url], isTv,
                 onClick = { browser.open(bookmark.url) },
@@ -104,6 +109,17 @@ fun HomeScreen(browser: Browser) {
     PanelHost(edited, isTv, isLarge = { false }, onClose = { edited = null }) { bookmark ->
         EditBookmarkPanel(browser, bookmark) { edited = null }
     }
+}
+
+@Composable
+private fun TorSwitch(browser: Browser) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    TorSwitch(browser.tor.state, { browser.toggleTor() })
+}
+
+@Composable
+private fun TorStatus(browser: Browser) {
+    val tab = browser.current
+    TorStatus(browser.tor.state, UrlInput.displayHost(tab.url).takeIf { browser.isWaitingForTor(tab) }, browser.tor::turnOn)
 }
 
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
@@ -120,6 +136,8 @@ private fun Header(browser: Browser) = Row(
         withStyle(SpanStyle(color = Kx.PurpleLight)) { append("KX") }
     }
     Text(name, Modifier.weight(1f).padding(start = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Kx.Text)
+    // Na telewizorze między wyszukiwarką a stronami byłby dodatkowym przystankiem dla pilota, więc jest u góry.
+    if (browser.hasTor && browser.isTv) TorSwitch(browser.tor.state, { browser.toggleTor() })
     Row(Modifier.glass(RoundedCornerShape(24.dp), GlassTone.Control), verticalAlignment = Alignment.CenterVertically) {
         TabsButton(browser)
         KxIconButton(Icons.Default.Menu, "Menu", { browser.panel = Panel.Menu() })
@@ -161,12 +179,13 @@ private fun SearchBar(browser: Browser) = Box(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val icon = if (browser.current.isPrivate) Icons.Default.Lock else Icons.Default.Search
-                Icon(icon, null, tint = Kx.PurpleLight)
+                val tab = browser.current
+                val icon = if (tab.isTor) torIcon() else if (tab.isPrivate) Icons.Default.Lock else Icons.Default.Search
+                Icon(icon, null, Modifier.size(24.dp), tint = if (tab.isTor) Kx.Tor else Kx.PurpleLight)
                 Text("Szukaj lub wpisz adres", color = Kx.TextMuted, fontSize = 18.sp, maxLines = 1)
             }
         }
-        if (browser.voice.isAvailable) MicButton(browser, Modifier.padding(4.dp), size = 56.dp)
+        if (browser.hasMic) MicButton(browser, Modifier.padding(4.dp), size = 56.dp)
     }
 }
 

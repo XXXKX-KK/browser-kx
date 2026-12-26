@@ -1,0 +1,22 @@
+<!-- Przekrój cebuli: tak nazywa się sposób, w jaki Tor pakuje ruch w kolejne warstwy. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,2.2c0.2,2.6 1.5,3.9 3.7,5.4c2.7,1.8 4.6,3.8 4.6,7c0,4.2 -3.7,7.2 -8.3,7.2s-8.3,-3 -8.3,-7.2c0,-3.2 1.9,-5.2 4.6,-7c2.2,-1.5 3.5,-2.8 3.7,-5.4z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,8.4c2.6,1.7 4.6,3.4 4.6,6.2c0,2.3 -1.9,3.9 -4.6,3.9"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M12,11.9c1,0.7 1.7,1.5 1.7,2.6c0,0.8 -0.7,1.3 -1.7,1.3"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>

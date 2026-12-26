@@ -37,6 +37,14 @@ class Settings(context: Context, tvByDefault: Boolean) {
     var cursorHintShown by pref("cursorHintShown", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
     var voiceNoticeShown by pref("voiceNoticeShown", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
 
+    var torNoticeShown by pref("torNoticeShown", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
+
+    /** Tor zostaje włączony także po ponownym uruchomieniu. Inaczej strony poszłyby zwykłym łączem, choć nikt go nie wyłączył. */
+    var isTorOn by pref("torOn", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
+
+    /** Silnik ma zapisane ustawienia Tora. */
+    var hasTorPrefs by pref("torPrefs", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
+
     /** Zostaje włączone, gdy poprzednie uruchomienie urwało się, zanim aplikacja zdążyła popracować. */
     var isStartUnfinished by pref("startUnfinished", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })
     var defaultsAdded by pref("defaultsAdded", false, { getBoolean(it, false) }, { k, v -> putBoolean(k, v) })

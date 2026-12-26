@@ -30,10 +30,11 @@ private fun Screens(browser: Browser, remote: RemoteControl, onExit: () -> Unit)
     BackHandler { if (!browser.goBack()) onExit() }
 
     Box(Modifier.fillMaxSize().background(Kx.Background)) {
-        Wallpaper(browser.current.isPrivate, Modifier.fillMaxSize())
+        val tab = browser.current
+        Wallpaper(tab.isPrivate, tab.isTor, Modifier.fillMaxSize())
         // Widok strony zostaje w pamięci także pod ekranem startowym, żeby powrót był natychmiastowy.
         PageScreen(browser, remote)
-        if (browser.current.showsHome) HomeScreen(browser)
+        if (tab.showsHome || browser.isWaitingForTor(tab)) HomeScreen(browser)
         MessageBar(browser.message, Modifier.align(Alignment.BottomCenter))
     }
 

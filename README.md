@@ -5,12 +5,12 @@ Telewizor i telefon instalują ten sam plik `BrowserKX.apk`, a aplikacja sama ro
 
 | Etap | Co zawiera | Stan |
 |---|---|---|
-| 1 | Telewizor i telefon: pilot, kafelki, karty, historia, pobieranie, blokada reklam, mikrofon | gotowe do sprawdzenia |
-| 2 | Przełącznik Tora | w planie |
+| 1 | Telewizor i telefon: pilot, kafelki, karty, historia, pobieranie, blokada reklam, mikrofon | gotowe |
+| 2 | Przełącznik Tora | gotowe do sprawdzenia |
 | 3 | Przełącznik VPN | w planie |
 | 4 | Windows | w planie |
 
-**Tora i VPN-u jeszcze nie ma.** Na tym etapie strony widzą Twój zwykły adres IP, także w karcie prywatnej.
+**VPN-u jeszcze nie ma.** Gdy Tor jest wyłączony, strony widzą Twój zwykły adres IP, także w karcie prywatnej.
 
 ## Instalacja na telewizorze
 
@@ -41,6 +41,25 @@ otwórz go i zezwól na instalowanie z tego źródła.
 
 Przytrzymanie OK na kafelku pozwala go przesunąć, nazwać inaczej albo usunąć.
 
+## Tor
+
+Przełącznik jest na ekranie startowym i w menu. Nic więcej nie trzeba instalować. Wymaga Androida 10 lub nowszego.
+
+- Strony nie widzą Twojego adresu, a dostawca internetu nie widzi, co otwierasz. Widzi tylko, że używasz Tora.
+- Dopóki Tor się nie połączy, i zawsze gdy przestanie działać, **strony nie wczytują się wcale**. Nigdy nie idą zwykłym łączem.
+- Karty Tora są osobne i zielone. Po wyłączeniu znikają razem z ciasteczkami, a wracają zwykłe karty.
+- Otwierają się też strony `.onion`.
+- Po ponownym uruchomieniu Tor zostaje włączony, jeśli go nie wyłączysz.
+- Mikrofon jest wtedy ukryty, bo mowę rozpoznaje Google. Rozmowy wideo i filmy z zabezpieczeniem DRM też nie działają.
+
+Czego Tor nie zrobi:
+
+- Jest wolniejszy, a część stron go blokuje albo każe przepisywać kody.
+- Gdy zalogujesz się na swoje konto, strona wie, że to Ty.
+- Otwarty plik albo inna aplikacja łączą się już bez Tora. Przeglądarka przed tym ostrzega.
+- To nie jest Tor Browser. Adres jest ukryty tak samo, ale tamta przeglądarka lepiej utrudnia rozpoznanie urządzenia
+  po jego cechach i używa osobnej trasy dla każdej strony. Gdy od anonimowości zależy Twoje bezpieczeństwo, używaj jej.
+
 ## Mikrofon
 
 Naciśnij mikrofon na pasku wyszukiwania i powiedz, czego szukasz, albo podaj adres. Strona otworzy się sama,
@@ -63,6 +82,9 @@ Logotypy należą do ich właścicieli. Rysunki większości z nich pochodzą ze
 - Przeglądarka nie zapisuje haseł do stron.
 - Aktualizuj aplikację: nowe wersje zawierają poprawki bezpieczeństwa silnika.
 
+Tor to program [Tor Project](https://www.torproject.org) z biblioteki
+[tor-android](https://github.com/guardianproject/tor-android) (licencja BSD). Browser KX nie jest z nimi związany.
+
 ## Dla programisty
 
 Wymagany JDK 21 i Android SDK. Wszystkie polecenia w katalogu `android/`:
@@ -77,6 +99,7 @@ python3 e2e/run.py tv KATALOG_Z_APK zrzuty          # potrzebuje obu plików: ap
 
 `e2e/run.py` instaluje APK na emulatorze i przechodzi całą aplikację samymi klawiszami pilota (`tv`)
 albo dotykiem (`phone`). GitHub Actions robi to przy każdej zmianie.
+Krok `phone_tor` podsłuchuje przy tym cały ruch emulatora i sprawdza, czy w trybie Tor nie wychodzą nazwy otwieranych stron.
 
 **Podpis.** Klucz jest w pliku `keystore.properties` (lokalnie) albo w sekretach `KX_KEYSTORE_BASE64`
 i `KX_KEYSTORE_PASSWORD` (GitHub). Nigdy nie trafia do repozytorium. Bez klucza powstaje APK z podpisem

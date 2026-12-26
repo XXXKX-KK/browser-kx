@@ -1,7 +1,9 @@
 package pl.kx.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.kx.browser.data.SearchEngine
 import pl.kx.browser.data.UrlInput
@@ -60,5 +62,13 @@ class UrlInputTest {
     fun `nazwa strony na kafelku`() {
         assertEquals("youtube.com", UrlInput.displayHost("https://www.youtube.com/watch?v=1"))
         assertEquals("about:blank", UrlInput.displayHost("about:blank"))
+    }
+
+    @Test
+    fun `rozpoznaje strony sieci Tor`() {
+        assertTrue(UrlInput.isOnion("http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/?q=a"))
+        assertTrue(UrlInput.isOnion("https://www.przyklad.ONION"))
+        assertFalse(UrlInput.isOnion("https://example.com/strona.onion"))
+        assertFalse(UrlInput.isOnion("https://onion.example.com/"))
     }
 }

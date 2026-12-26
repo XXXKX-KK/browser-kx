@@ -21,6 +21,7 @@ private const val DUCKDUCKGO_COLORS = "&kae=d&k7=0b0a10&kj=16131f&k8=f2eefb&k9=b
 
 /** Zamienia to, co wpisał użytkownik, na adres strony albo na wyszukiwanie. */
 object UrlInput {
+    private const val ONION = ".onion"
     private val ipv4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
     private val label = Regex("""^[\p{L}\p{N}_]([\p{L}\p{N}_-]*[\p{L}\p{N}_])?$""")
     private val topLevel = Regex("""^(\p{L}{2,}|xn--[a-z0-9-]+)$""", RegexOption.IGNORE_CASE)
@@ -37,8 +38,11 @@ object UrlInput {
         }
 
         val host = hostOf(text) ?: return engine.urlFor(text)
-        return if (isLocalHost(host) || host.endsWith(".onion")) "http://$text" else "https://$text"
+        return if (isLocalHost(host) || host.endsWith(ONION)) "http://$text" else "https://$text"
     }
+
+    /** Strona istniejąca tylko w sieci Tor. */
+    fun isOnion(url: String) = displayHost(url).lowercase().endsWith(ONION)
 
     /** Nazwa strony do pokazania na kafelku i na pasku, bez `www.`. */
     fun displayHost(url: String): String {
