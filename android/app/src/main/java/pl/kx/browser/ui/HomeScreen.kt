@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.hazeSource
 import pl.kx.browser.Browser
 import pl.kx.browser.Panel
 import pl.kx.browser.R
@@ -73,7 +71,7 @@ fun HomeScreen(browser: Browser) {
 
     LazyVerticalGrid(
         columns = if (isTv) GridCells.Fixed(6) else GridCells.Adaptive(84.dp),
-        modifier = Modifier.fillMaxSize().hazeSource(LocalGlass.current.backdrop, zIndex = 1f).safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize().glassSource(depth = 1).safeDrawingPadding(),
         contentPadding = if (isTv) PaddingValues(horizontal = 56.dp, vertical = 28.dp) else PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 8.dp),
@@ -180,7 +178,7 @@ fun MicButton(browser: Browser, modifier: Modifier = Modifier, size: Dp = 48.dp)
 internal fun BookmarkTile(bookmark: Bookmark, icon: SiteIcon?, isTv: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val logo = SiteLogo.of(bookmark.url)
     val tint = Kx.Tiles[Math.floorMod(UrlInput.displayHost(bookmark.url).hashCode(), Kx.Tiles.size)]
-    val background = if (logo != null || icon != null) LogoGlass else Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.22f), tint))
+    val background = if (logo != null || icon != null) null else Brush.verticalGradient(listOf(lerp(tint, Color.White, 0.22f), tint))
     Tile(bookmark.title, isTv, onClick, onLongClick, background) {
         when {
             logo != null -> Image(ImageVector.vectorResource(logo.icon), null, Modifier.size(36.dp * logo.scale))
@@ -192,7 +190,7 @@ internal fun BookmarkTile(bookmark: Bookmark, icon: SiteIcon?, isTv: Boolean, on
 
 @Composable
 private fun AddTile(isTv: Boolean, onClick: () -> Unit) =
-    Tile("Dodaj", isTv, onClick, onLongClick = null, SolidColor(Kx.Fill)) {
+    Tile("Dodaj", isTv, onClick, onLongClick = null, background = null) {
         Icon(Icons.Default.Add, null, Modifier.size(28.dp), tint = Kx.PurpleLight)
     }
 
@@ -202,7 +200,8 @@ private fun Tile(
     isTv: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    background: Brush,
+    /** Bez własnego tła kafelek jest ze szkła. */
+    background: Brush?,
     symbol: @Composable () -> Unit,
 ) = FocusBox(
     onClick,
@@ -218,15 +217,14 @@ private fun Tile(
     ) {
         val shape = RoundedCornerShape(19.dp)
         Box(
-            Modifier.size(64.dp).clip(shape).background(background).border(1.dp, TileEdge, shape),
+            if (background == null) Modifier.size(64.dp).glass(shape, GlassTone.Tile)
+            else Modifier.size(64.dp).clip(shape).background(background).border(1.dp, TileEdge, shape),
             contentAlignment = Alignment.Center,
         ) { symbol() }
         Text(title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Ciemne szkło pod kolorowym logo: marki zostają sobą, a ekran dalej jest czarno-fioletowy. */
-private val LogoGlass = Brush.verticalGradient(listOf(Color(0xFF372F50), Color(0xFF191524)))
 private val TileEdge = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x0DFFFFFF)))
 
 private fun addBookmarkPrompt(browser: Browser) = UiPrompt.Text(

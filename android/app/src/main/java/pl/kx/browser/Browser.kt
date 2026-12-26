@@ -31,6 +31,7 @@ import pl.kx.browser.data.Settings
 import pl.kx.browser.data.TabStore
 import pl.kx.browser.data.UrlInput
 import pl.kx.browser.data.Versions
+import pl.kx.browser.engine.ApkInstaller
 import pl.kx.browser.engine.DownloadedFile
 import pl.kx.browser.engine.Downloads
 import pl.kx.browser.engine.Engine
@@ -80,6 +81,9 @@ class Browser(private val app: Application) {
     val downloads = Downloads(app, scope)
     val engine = Engine(app, settings, isTv, device.isLowMemory)
     private val tabStore = TabStore(app)
+    private val installer = ApkInstaller(
+        app, ask = { if (host?.startSafely(it) != true) showMessage("Nie można otworzyć instalatora.") }, onFailure = ::showMessage,
+    )
     val updater = Updater(
         BuildConfig.UPDATE_URL.isNotEmpty(), File(app.filesDir, "updates"), BuildConfig.VERSION_NAME, Versions.updateName(Process.is64Bit()),
         fetchRelease = { engine.http.fetchText(BuildConfig.UPDATE_URL) }, engine.http::downloadTo, ::install,
@@ -509,9 +513,9 @@ class Browser(private val app: Application) {
         scope.launch { updater.next() }
     }
 
-    private fun install(file: File) {
+    private suspend fun install(file: File) {
         // Gdy w czasie pobierania ktoś wyszedł z aplikacji, na instalację poczeka przycisk.
-        if (isForeground && host?.startSafely(downloads.installIntent(file)) != true) showMessage("Nie można otworzyć instalatora.")
+        if (isForeground) installer.install(file)
     }
 
     // Prywatność i życie aplikacji

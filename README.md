@@ -49,7 +49,9 @@ Gdy urządzenie nie ma takiej usługi, przycisku nie widać. Przycisk mikrofonu 
 
 ## Wygląd
 
-Szklane panele rozmywają to, co jest pod nimi. Jeśli telewizor zwalnia, wyłącz to w menu: Ustawienia → Efekt szkła.
+Na telefonie z Androidem 13 lub nowszym szkło jest przezroczyste i wygina obraz przy krawędziach jak soczewka.
+Telewizory i starsze telefony tylko rozmywają to, co jest pod panelem, bo soczewka byłaby dla nich za ciężka.
+Jeśli urządzenie zwalnia, wyłącz szkło w menu: Ustawienia → Efekt szkła.
 
 Ikonę strony dodanej do ulubionych przeglądarka pobiera prosto z tej strony i zapisuje na urządzeniu.
 Logotypy należą do ich właścicieli. Rysunki większości z nich pochodzą ze zbioru [Simple Icons](https://simpleicons.org) (CC0).

@@ -338,7 +338,8 @@ def confirm_update(before):
     press_in_installer("Update", "Install")
     wait("nowa wersja zainstalowana", lambda: install_time() != before, 90)
     Site.release = "v0.0.1"
-    press_in_installer("Open")
+    # System zamyka aktualizowaną aplikację i nie otwiera jej ponownie.
+    launch()
     wait_text("Szukaj lub wpisz adres", 60)
     wait_text("YouTube")
 

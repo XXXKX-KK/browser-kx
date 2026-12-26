@@ -25,6 +25,7 @@ sealed interface UpdateState {
     data class Available(val update: Update, val hasFailed: Boolean = false) : UpdateState
     data class Downloading(val update: Update, val percent: Int) : UpdateState
     data class Ready(val update: Update, val file: File) : UpdateState
+    data class Installing(val update: Update) : UpdateState
 }
 
 /**
@@ -39,12 +40,13 @@ class Updater(
     private val apkName: String,
     private val fetchRelease: suspend () -> String,
     private val download: suspend (url: String, target: File, onProgress: (percent: Int) -> Unit) -> Unit,
-    private val install: (File) -> Unit,
+    private val install: suspend (File) -> Unit,
 ) {
     var state by mutableStateOf<UpdateState>(UpdateState.Unknown)
         private set
 
-    val hasUpdate get() = state is UpdateState.Available || state is UpdateState.Downloading || state is UpdateState.Ready
+    val hasUpdate get() = state is UpdateState.Available || state is UpdateState.Downloading || state is UpdateState.Ready ||
+        state is UpdateState.Installing
 
     /** Przy uruchomieniu: sprząta po poprzedniej aktualizacji i sprawdza po cichu, bez zgłaszania braku internetu. */
     suspend fun start() {
@@ -58,9 +60,9 @@ class Updater(
 
     /** Jeden przycisk robi zawsze następny krok: sprawdza, pobiera albo instaluje. */
     suspend fun next() = when (val now = state) {
-        UpdateState.Checking, is UpdateState.Downloading -> Unit
+        UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> Unit
         is UpdateState.Available -> fetch(now.update)
-        is UpdateState.Ready -> if (now.file.exists()) install(now.file) else fetch(now.update)
+        is UpdateState.Ready -> if (now.file.exists()) handOver(now) else fetch(now.update)
         UpdateState.Unknown, UpdateState.UpToDate, UpdateState.CheckFailed -> check()
     }
 
@@ -99,8 +101,17 @@ class Updater(
             state = UpdateState.Available(update, hasFailed = true)
             return
         }
-        state = UpdateState.Ready(update, file)
-        install(file)
+        handOver(UpdateState.Ready(update, file))
+    }
+
+    /** Kopiowanie pliku do systemu trwa chwilę, więc drugie kliknięcie w tym czasie nie może zacząć go od nowa. */
+    private suspend fun handOver(ready: UpdateState.Ready) {
+        state = UpdateState.Installing(ready.update)
+        try {
+            install(ready.file)
+        } finally {
+            state = ready
+        }
     }
 
     private fun fileOf(update: Update) = File(folder, "${update.version}.apk")

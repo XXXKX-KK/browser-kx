@@ -51,7 +51,7 @@ class PanelGestureTest(private val animationScale: Float) {
     fun open() {
         compose.setContent {
             KxTheme {
-                GlassTheme(GlassMode.OFF) {
+                GlassTheme(GlassMode.OFF, isTv = false) {
                     val close = { closed++; panel = null }
                     PanelHost(panel, isTv = false, isLarge = { false }, close) {
                         KxPanel("Tytuł", isTv = false, close) {

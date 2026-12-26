@@ -22,7 +22,8 @@ fun updateTexts(state: UpdateState, current: String): Pair<String, String> = whe
     is UpdateState.Available -> "Jest nowa wersja ${state.update.version}" to
         if (state.hasFailed) "Nie udało się pobrać. Kliknij, żeby spróbować ponownie" else "Kliknij, żeby pobrać i zainstalować"
     is UpdateState.Downloading -> "Pobieram wersję ${state.update.version}" to "${state.percent}%. Nie wychodź z przeglądarki"
-    is UpdateState.Ready -> "Zainstaluj wersję ${state.update.version}" to "Plik jest już pobrany. Kliknij i potwierdź instalację"
+    is UpdateState.Ready -> "Zainstaluj wersję ${state.update.version}" to "Kliknij i potwierdź. Przeglądarka się zamknie, więc otwórz ją potem ponownie"
+    is UpdateState.Installing -> "Instaluję wersję ${state.update.version}" to "Zaraz pojawi się pytanie systemu"
 }
 
 private const val CHECK = "Sprawdź aktualizację"

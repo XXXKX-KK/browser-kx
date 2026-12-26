@@ -85,8 +85,6 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
         .setDataAndType(file.uri, file.mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun installIntent(file: File) = openIntent(DownloadedFile(uriFor(file), file.name, APK_MIME, file.length()))
-
     private fun mimeOf(response: WebResponse) =
         response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
 

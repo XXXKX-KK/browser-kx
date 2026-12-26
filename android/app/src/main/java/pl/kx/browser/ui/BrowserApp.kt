@@ -22,7 +22,7 @@ import pl.kx.browser.tv.RemoteControl
 
 @Composable
 fun BrowserApp(browser: Browser, remote: RemoteControl, onExit: () -> Unit) = KxTheme {
-    GlassTheme(browser.settings.glassMode) { Screens(browser, remote, onExit) }
+    GlassTheme(browser.settings.glassMode, browser.isTv) { Screens(browser, remote, onExit) }
 }
 
 @Composable
@@ -30,7 +30,7 @@ private fun Screens(browser: Browser, remote: RemoteControl, onExit: () -> Unit)
     BackHandler { if (!browser.goBack()) onExit() }
 
     Box(Modifier.fillMaxSize().background(Kx.Background)) {
-        Aurora(browser.current.isPrivate, Modifier.fillMaxSize())
+        Wallpaper(browser.current.isPrivate, Modifier.fillMaxSize())
         // Widok strony zostaje w pamięci także pod ekranem startowym, żeby powrót był natychmiastowy.
         PageScreen(browser, remote)
         if (browser.current.showsHome) HomeScreen(browser)

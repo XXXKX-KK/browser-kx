@@ -1,6 +1,7 @@
 package pl.kx.browser
 
 import android.app.Application
+import android.content.pm.PackageInstaller
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
@@ -16,6 +17,7 @@ import org.robolectric.annotation.Config
 import pl.kx.browser.engine.Update
 import pl.kx.browser.engine.UpdateState
 import pl.kx.browser.engine.Updater
+import pl.kx.browser.engine.installFailure
 import pl.kx.browser.ui.updateTexts
 
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +49,12 @@ class UpdaterTest {
                 seen += updater.state
                 if (!isDownloadWorking) throw IOException("zerwane")
             },
-            install = { installed += it.name },
+            install = {
+                assertEquals(UpdateState.Installing(update), updater.state)
+                // Niecierpliwe drugie kliknięcie nic nie robi.
+                updater.next()
+                installed += it.name
+            },
         )
         return updater
     }
@@ -124,5 +131,12 @@ class UpdaterTest {
     fun `napisy mówią, co zrobi kliknięcie`() {
         assertEquals("Sprawdź aktualizację" to "Masz najnowszą wersję 0.2.2", updateTexts(UpdateState.UpToDate, "0.2.2"))
         assertEquals("Jest nowa wersja 0.3.0" to "Kliknij, żeby pobrać i zainstalować", updateTexts(UpdateState.Available(update), "0.2.2"))
+    }
+
+    @Test
+    fun `odmowa instalacji podaje powód`() {
+        assertEquals("Instalacja została przerwana.", installFailure(PackageInstaller.STATUS_FAILURE_ABORTED, "User rejected"))
+        assertEquals("Nie udało się zainstalować nowej wersji: INSTALL_X", installFailure(PackageInstaller.STATUS_FAILURE_INVALID, "INSTALL_X"))
+        assertEquals("Nie udało się zainstalować nowej wersji.", installFailure(PackageInstaller.STATUS_FAILURE, null))
     }
 }

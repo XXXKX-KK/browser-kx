@@ -25,8 +25,8 @@ android {
         applicationId = "pl.kx.browser"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
         val updateRepo = providers.gradleProperty("kx.updateRepo").get()
         val updateUrl = providers.gradleProperty("kx.updateUrl").orNull
             ?: if (updateRepo.isEmpty()) "" else "https://api.github.com/repos/$updateRepo/releases/latest"
